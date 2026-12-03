@@ -1,0 +1,365 @@
+# Spec 20: paper figures v1 (PNG only), from frozen and collected tables. No model run, nothing existing overwritten:
+# the figures go to <output_dir>/figures/paper/ (or --figures=DIR), with a manifest of the source table of each.
+#
+# Usage: Rscript scripts/20_paper_figures.R --from-tables=DIR1[,DIR2,...] [--figures=DIR] [--only=F1,F3,...]
+#   --from-tables  folders searched in order for each table (first match wins; recorded in the manifest).
+#   --figures      output folder (default <output_dir>/figures/paper).
+#   --only         figure ids to draw (default all): F1 F2 F3 F4 F5 F6 F7 F8 F9 FS3_1 FS3_2 FS4_1 ... FS11_5 TS4_1.
+# Local call (frozen v1 + collected cluster tables + PC tables):
+#   Rscript scripts/20_paper_figures.R --from-tables=data/analysis-v1/tables,data/cluster_spec17/tables,data/cluster_spec18/tables,data/cluster_spec19/tables,output/tables
+# Optional tables (cluster, docs/local/cluster_commands_spec20.md): 20_mc_rows_<site>.csv (F4 exact reference, FS4_4),
+# 19_row_level_rows_clim.csv (F5 b with ERA5 - PBLHmod-clim), 20_growth_display_<site>.csv (F8, FS6_1),
+# 20_driver_bins_<site>.csv (FS5_1 with drivers and day / night). Without them the script says which fallback it used.
+
+for (f in list.files(here::here("R"), pattern = "\\.R$", full.names = TRUE)) source(f)
+
+args <- commandArgs(trailingOnly = TRUE)
+opt <- function(k, default = NULL) {
+  x <- grep(paste0("^--", k, "="), args, value = TRUE)
+  if (length(x)) sub(paste0("^--", k, "="), "", x[1]) else default
+}
+bad <- setdiff(sub("=.*$", "", args), c("--from-tables", "--figures", "--only"))
+if (length(bad)) cli::cli_abort("Unknown argument{?s}: {.val {bad}}.")
+cfg <- get_cfg()
+out_root <- resolve_path(cfg$output_dir, must_exist = FALSE)
+dirs <- trimws(strsplit(opt("from-tables", file.path(out_root, "tables")), ",")[[1]])
+for (d in dirs) if (!dir.exists(d)) cli::cli_abort("Table folder {.path {d}} not found.")
+fig_dir <- opt("figures", file.path(out_root, "figures", "paper"))
+dir.create(fig_dir, recursive = TRUE, showWarnings = FALSE)
+all_ids <- c("F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "FS3_1", "FS3_2", "FS4_1", "FS4_2", "FS4_3",
+             "FS4_4", "FS4_5", "FS5_1", "FS6_1", "FS9_1", "FS10_1", "FS10_2", "FS10_3", "FS11_1", "FS11_2", "FS11_3",
+             "FS11_4", "FS11_5", "TS4_1")
+only <- opt("only")
+todo <- if (is.null(only)) all_ids else trimws(strsplit(only, ",")[[1]])
+if (length(bad <- setdiff(todo, all_ids))) cli::cli_abort("Unknown figure id{?s}: {.val {bad}}.")
+
+# --- table lookup with a manifest -------------------------------------------------------------------------------------
+manifest <- list()
+used <- function(fig, paths) manifest[[length(manifest) + 1]] <<- dplyr::tibble(figure = fig, table = paths)
+find_tab <- function(name, required = TRUE) {
+  for (d in dirs) if (file.exists(p <- file.path(d, name))) return(p)
+  if (required) cli::cli_abort("Table {.file {name}} not found in {.path {dirs}}.")
+  NULL
+}
+tab <- function(fig, name, required = TRUE) {
+  p <- find_tab(name, required)
+  if (is.null(p)) return(NULL)
+  used(fig, p)
+  paper_rd(p)
+}
+# per-site tables: the first folder that has the file of each site
+site_tabs <- function(fig, prefix, ids, required = FALSE) {
+  ps <- vapply(ids, function(s) {
+    p <- find_tab(paste0(prefix, s, ".csv"), FALSE)
+    if (is.null(p)) NA_character_ else p
+  }, character(1))
+  if (required && anyNA(ps)) cli::cli_abort("{.file {prefix}<site>.csv} missing for {.val {ids[is.na(ps)]}}.")
+  ok <- ps[!is.na(ps)]
+  if (length(ok)) used(fig, unname(ok))
+  dat <- dplyr::bind_rows(lapply(names(ok), function(s) {
+    x <- paper_rd(ok[[s]])
+    if (!"site_id" %in% names(x)) x <- dplyr::mutate(x, site_id = s, .before = 1)
+    x
+  }))
+  list(data = dat, missing = ids[is.na(ps)])
+}
+notes <- character()
+note <- function(...) {
+  x <- paste0(...)
+  notes <<- c(notes, x)
+  cli::cli_alert_info(x)
+}
+save <- function(id, p, name, height_mm, width_mm = 174) {
+  path <- file.path(fig_dir, paste0(name, ".png"))
+  save_paper_figure(p, name, height_mm, width_mm, dir = fig_dir)
+  kb <- round(file.size(path) / 1024)
+  cli::cli_alert_success("{id}: {.path {path}} ({kb} kB)")
+}
+draw <- function(id, expr) {
+  if (!id %in% todo) return(invisible(NULL))
+  tryCatch(expr, error = function(e) {
+    note(id, ": NOT drawn (", conditionMessage(e), ")")
+  })
+}
+
+# --- stations -------------------------------------------------------------------------------------------------------
+read_ids <- function(f) {
+  x <- trimws(readLines(here::here("config", f), warn = FALSE))
+  x[nzchar(x) & !startsWith(x, "#")]
+}
+run_ids <- read_ids("run_sites.txt")
+sites <- read_sites(resolve_path(cfg$sites_file))
+meta <- paper_meta(sites, run_ids)
+ms <- read_measured_sites(resolve_path(cfg$measured_sites_file))
+meas_ids <- read_ids("measured_run_sites.txt")
+mc_ids <- read_ids("footprint_mc_sites.txt")
+
+ta_name <- "09_network_fp_target_area.csv"
+status <- paper_exception_status(paper_rd(find_tab(ta_name)))
+
+# --- main figures ---------------------------------------------------------------------------------------------------
+draw("F1", {
+  d <- meta
+  d$meas <- unname(paper_meas_class(ms, d$site_id))
+  used("F1", c(resolve_path(cfg$sites_file), resolve_path(cfg$measured_sites_file), "rnaturalearthdata::countries50"))
+  save("F1", plot_paper_map(d), "F1_map", 120)
+})
+
+draw("F2", {
+  met <- tab("F2", "09_network_era5_metrics.csv")
+  save("F2", plot_paper_logratio(network_logratio_table(met), meta), "F2_pblh_disagreement", 190)
+})
+
+draw("F3", {
+  ta <- tab("F3", ta_name)
+  save("F3", plot_paper_ta_joined(ta, meta, status), "F3_ta_diff", 190)
+  ex <- status[status$joined | status$separate, ]
+  for (i in seq_len(nrow(ex))) {
+    note("F3 exception ", ex$site_id[i], ": separate strata [", ex$cells_separate[i], "] -> joined [",
+         ex$cells_joined[i], "]", if (ex$night_only[i]) " (night-only, marked †)" else "")
+  }
+  gone <- status$site_id[status$separate & !status$joined]
+  new <- status$site_id[!status$separate & status$joined]
+  note("F3: exceptions lost when day and night are joined: ", if (length(gone)) paste(gone, collapse = ", ") else "none",
+       "; new: ", if (length(new)) paste(new, collapse = ", ") else "none", ".")
+})
+
+draw("F4", {
+  s <- tab("F4", "16_network_uncertainty.csv")
+  rows <- site_tabs("F4", "20_mc_rows_", mc_ids)
+  pairs <- c("era5_vs_pblhmod_clim", "pblhmod_clim_vs_pblhmod")
+  if (length(rows$missing)) {
+    # interim: the two exact Monte Carlo references that exist; the main pair needs the 20c rows (cluster)
+    ref <- paper_mc_reference(c("era5_vs_pblhmod", "pblhmod_clim_vs_pblhmod"), NULL, s)
+    note("F4: 20_mc_rows_<site>.csv missing (", paste(rows$missing, collapse = ", "), "): INTERIM figure with the ",
+         "exact Monte Carlo references ERA5 - PBLHmod and PBLHmod-clim - PBLHmod; the ERA5 - PBLHmod-clim line and the ",
+         "new ratio need scripts/20c_mc_rows.R on the cluster (docs/local/cluster_commands_spec20.md).")
+  } else {
+    ref <- paper_mc_reference(pairs, rows$data)
+  }
+  jw <- s$median[s$kind == "joint_width" & s$scope == "network" & s$stratum == "all" & s$quantity == "ta_pp" &
+                   s$item == "h_pct30"]
+  for (p in unique(ref$item)) {
+    se <- ref$median[ref$item == p & ref$stratum == "all"]
+    note("F4 ratio |", p, "| ", sprintf("%.3f", se), " pp / joint 1σ (PBLH ± 30 %) ", sprintf("%.2f", jw), " pp = ",
+         sprintf("%.3f", se / jw), " (", unique(ref$method), ").")
+  }
+  save("F4", plot_paper_mc_ranking(s, ref), "F4_mc_input_ranking", 120)
+})
+
+draw("F5", {
+  ta <- tab("F5", ta_name)
+  desc <- tab("F5", "19_site_descriptors.csv")
+  t <- paper_night_drivers_table(ta, desc, meta)
+  nr <- tab("F5", "19_row_level_rows_clim.csv", required = FALSE)
+  if (is.null(nr)) {
+    nr <- tab("F5", "19_row_level_rows.csv")
+    note("F5 (b): 19_row_level_rows_clim.csv missing: drawn with ERA5 - PBLHmod (spec-19 rows); cluster command in ",
+         "docs/local/cluster_commands_spec20.md.")
+  }
+  rf <- paper_row_fit(nr)
+  for (i in seq_len(nrow(rf$fit))) {
+    note("F5 (b) ", rf$fit$site_id[i], ": R² = ", sprintf("%.2f", rf$fit$r2[i]), ", slope ",
+         sprintf("%.1f", rf$fit$slope[i]), " pp per unit zm/PBLH, n = ", rf$fit$n[i], " (", rf$pair, ").")
+  }
+  save("F5", plot_paper_night_drivers(t, rf, meta), "F5_night_drivers", 170)
+})
+
+draw("F6", {
+  top <- tab("F6", "09_network_fp_topaffected.csv")
+  note("F6: the 10 % rows are selected among the footprint-valid rows (set etc), so 'removed by footprint validity' ",
+       "is empty by construction; the panel shows the filters applied after it.")
+  save("F6", plot_paper_topaffected(top, meta), "F6_top_affected", 190)
+})
+
+dec_long <- NULL
+draw_dec <- function(id, cases, name, lollipop = FALSE, h = 120) {
+  dec <- tab(id, "11_gamma_decision.csv")
+  dl <- paper_decision_long(dec, cases)
+  save(id, plot_paper_decision(dl, meta, lollipop), name, h)
+}
+draw("F7", {
+  cs <- c("era5_blh_center", "clim", "default", "gamma_med")
+  draw_dec("F7", cs, "F7_daytime_evaluation")
+  draw_dec("F7", cs, "F7_lollipop", lollipop = TRUE)
+})
+
+growth <- function(fig, ids) {
+  disp <- site_tabs(fig, "20_growth_display_", ids)
+  if (!length(disp$missing)) return(list(g = paper_growth_table(disp$data), kind = "display (unpaired)"))
+  note(fig, ": 20_growth_display_<site>.csv missing for ", paste(disp$missing, collapse = ", "),
+       "; all stations drawn from the frozen paired 11_growth_clearday tables (interim).")
+  pr <- site_tabs(fig, "11_growth_clearday_", ids, required = TRUE)
+  list(g = paper_growth_table(pr$data), kind = "paired (frozen)")
+}
+draw("F8", {
+  ids <- c("CH-Dav", "FR-Gri", "FI-Hyy")
+  gg <- growth("F8", ids)
+  w <- gg$g[is.finite(gg$g$lo) & (gg$g$type == "turbulence" | (gg$g$x >= 10 & gg$g$x < 16)), ]
+  bw <- dplyr::summarise(dplyr::group_by(w, source), median_width_m = stats::median(hi - lo), n_bins = dplyr::n(),
+                         .groups = "drop")
+  for (i in seq_len(nrow(bw))) {
+    note("F8 band (notch, median ± 1.58 IQR / sqrt(n), ", gg$kind, "): ", bw$source[i], " median width ",
+         round(bw$median_width_m[i]), " m over ", bw$n_bins[i], " bins (comparable window).")
+  }
+  save("F8", plot_paper_growth(gg$g, ids, meta), "F8_growth_clearday", 150)
+})
+
+draw("F9", {
+  uc <- tab("F9", "18_ustar_cross.csv")
+  st <- tab("F9", "18_storage_h.csv")
+  nights <- tab("F9", "18_storage_nights.csv")
+  nr <- tab("F9", "18_nee_residual.csv")
+  vars <- tab("F9", "18_variables.csv")
+  note("F9: FR-Hes marked '‡' (canopy-height check still open, docs/STATUS.md).")
+  save("F9", plot_paper_flux_quality(uc, st, nights, nr, vars, meta), "F9_night_flux_quality", 230)
+})
+
+# --- supplement -----------------------------------------------------------------------------------------------------
+draw("FS3_1", {
+  save("FS3_1", plot_paper_gamma_site(tab("FS3_1", "09s_gamma_site.csv"), tab("FS3_1", "09s_gamma_network.csv"), meta),
+       "FS3_1_gamma_site", 170)
+})
+draw("FS3_2", {
+  draw_dec("FS3_2", c("era5_blh_center", "clim", "default", "gamma_med", "gamma0025", "gamma_site"),
+           "FS3_2_daytime_evaluation_all", h = 150)
+})
+draw("FS4_1", {
+  ta <- tab("FS4_1", ta_name)
+  sfx <- stats::setNames(ifelse(status$separate, " *", ""), status$site_id)
+  save("FS4_1", plot_paper_pairs_strata(ta, "p10_pp", "median_pp", "p90_pp", meta,
+                                        "TA difference [pp] (median, p10-p90)", suffix = sfx, threshold = 5),
+       "FS4_1_ta_diff_detail", 200)
+})
+draw("FS4_2", {
+  fe <- tab("FS4_2", "09_network_fp_fetch.csv")
+  save("FS4_2", plot_paper_pairs_strata(fe, "p10_lnratio", "median_lnratio", "p90_lnratio", meta,
+                                        "ln(x80 a / x80 b) [-] (median, p10-p90)"), "FS4_2_fetch_ratio", 200)
+})
+draw("FS4_3", {
+  save("FS4_3", plot_paper_icos_criteria(tab("FS4_3", "09_network_fp_icos_criteria.csv"), meta),
+       "FS4_3_icos_criteria", 200)
+})
+draw("FS4_4", {
+  rows <- site_tabs("FS4_4", "20_mc_rows_", mc_ids)
+  if (length(rows$missing)) stop("20_mc_rows_<site>.csv missing for ", paste(rows$missing, collapse = ", "),
+                                 " (cluster: scripts/20c_mc_rows.R)")
+  save("FS4_4", plot_paper_mc_width(rows$data), "FS4_4_mc_width", 110)
+})
+draw("FS4_5", {
+  oat <- site_tabs("FS4_5", "16_oat_", mc_ids, required = TRUE)$data
+  save("FS4_5", plot_paper_validity_flips(mc_flip_shares(oat), meta), "FS4_5_validity_flips", 120)
+})
+draw("FS5_1", {
+  drv <- site_tabs("FS5_1", "20_driver_bins_", run_ids)
+  desc <- tab("FS5_1", "19_site_descriptors.csv")
+  s1 <- function(var) {
+    x <- desc[desc$variable == var & is.na(desc$subset), ]
+    stats::setNames(x$value, x$site_id)
+  }
+  if (!length(drv$missing)) {
+    b <- drv$data
+    hour_lab <- "Apparent solar time [h]"
+    st <- b[b$driver == "all", c("site_id", "daynight", "median")]
+  } else {
+    note("FS5_1: 20_driver_bins_<site>.csv missing for ", length(drv$missing), " of ", length(run_ids),
+         " stations: drawn from the frozen step-04 metrics (pair 6; hour UTC and season, no day / night, no cloud, ",
+         "H or spread drivers). Cluster command in docs/local/cluster_commands_spec20.md.")
+    met <- site_tabs("FS5_1", "04_metrics_", run_ids, required = TRUE)$data
+    b <- driver_bins_from_metrics(met)
+    hour_lab <- "Hour [UTC]"
+    st <- b[b$driver == "all", c("site_id", "daynight", "median")]
+  }
+  st$igbp <- meta$igbp[match(st$site_id, meta$site_id)]
+  st$sdor_max_m <- unname(s1("sdor_max_m")[st$site_id])
+  st$zm_m <- unname(s1("zm_m")[st$site_id])
+  net <- driver_bins_network(b)
+  for (k in unique(net$driver)) {
+    z <- net[net$driver == k, ]
+    z <- z[order(z$daynight, z$bin_order), ]
+    note("FS5_1 driver ", k, ": ", paste0(z$bin, if (any(z$daynight != "all")) paste0(" ", z$daynight) else "", " ",
+                                          sprintf("%+.2f", z$median), collapse = "; "))
+  }
+  for (v in c("sdor_max_m", "zm_m")) {
+    z <- st[is.finite(st[[v]]) & is.finite(st$median), ]
+    for (dn in unique(z$daynight)) {
+      zz <- z[z$daynight == dn, ]
+      note("FS5_1 station ", v, " (", dn, "): Spearman ", sprintf("%.2f", stats::cor(zz[[v]], zz$median,
+                                                                                    method = "spearman")),
+           ", n = ", nrow(zz))
+    }
+  }
+  pr <- paper_site_labels(st$site_id, st$igbp) # validates the classes
+  save("FS5_1", with_igbp_legend(plot_paper_drivers(net, st, hour_lab), meta$igbp), "FS5_1_drivers", 130)
+})
+draw("FS6_1", {
+  gg <- growth("FS6_1", meas_ids)
+  save("FS6_1", plot_paper_growth(gg$g, meas_ids, meta), "FS6_1_growth_all", 290)
+})
+draw("FS9_1", {
+  save("FS9_1", plot_paper_gamma_ratio(tab("FS9_1", "17_gamma_ratio_vs_height.csv")), "FS9_1_gamma_ec_ratio", 110,
+       width_mm = 120)
+})
+draw("FS10_1", {
+  ft <- alpine_drivers_table(tab("FS10_1", "19_site_descriptors.csv"))
+  save("FS10_1", plot_paper_alpine_drivers(ft, meta), "FS10_1_alpine_drivers", 190)
+})
+draw("FS10_2", {
+  save("FS10_2", plot_paper_row_level(tab("FS10_2", "19_row_level_rows.csv"), meta), "FS10_2_row_level", 140)
+})
+draw("FS10_3", {
+  wh <- tab("FS10_3", "19_night_flows.csv")
+  wh <- wh[wh$site_id %in% c("CH-Dav", "IT-Ren", "DE-Tha", "CZ-BK1", "IT-MBo", "BE-Bra"), ]
+  save("FS10_3", plot_paper_night_flows(wh, meta), "FS10_3_night_flows", 130)
+})
+draw("FS11_1", {
+  save("FS11_1", plot_paper_sl_share(tab("FS11_1", "18_sl_share.csv"), tab("FS11_1", "18_variables.csv"), meta),
+       "FS11_1_sl_share", 190)
+})
+draw("FS11_2", {
+  save("FS11_2", plot_paper_nee_residual(tab("FS11_2", "18_nee_residual.csv"), meta), "FS11_2_nee_residual", 230)
+})
+draw("FS11_3", {
+  save("FS11_3", plot_paper_storage_h(tab("FS11_3", "18_storage_nights.csv"), meta), "FS11_3_storage_pblh", 200)
+})
+draw("FS11_4", {
+  note("FS11_4: drawn from the current 18_panofsky_bins (the spec-18 Panofsky rework is not merged yet).")
+  save("FS11_4", plot_paper_panofsky(tab("FS11_4", "18_panofsky_bins.csv"), meta,
+                                     c("FR-Gri", "CH-Dav", "FI-Hyy", "BE-Bra", "DE-Tha", "IT-Ren")),
+       "FS11_4_panofsky", 90)
+})
+draw("FS11_5", {
+  save("FS11_5", plot_paper_scf(tab("FS11_5", "18_scf_h.csv")), "FS11_5_scf", 150)
+})
+draw("TS4_1", {
+  t <- paper_table_s41(tab("TS4_1", ta_name), tab("TS4_1", "09_network_fp_fetch.csv"))
+  p <- file.path(fig_dir, "TS4_1_footprint_differences.csv")
+  write_csv_header(t, p, c(
+    "Spec 20 Table S4.1: footprint differences of the three PBLH pairs (first minus second), set etc, subset valid_qc_used.",
+    "quantity ta_diff_pp = TA(a) - TA(b) [pp]; ln_x80_ratio = ln(x80 a / x80 b) [-]. n, p10, median, p90: rows pooled over the stations (09_network_fp_*); median_of_sites = median of the station medians (n_sites)."))
+  writeLines(c("# Table S4.1: footprint differences of the three PBLH pairs (set etc, subset valid_qc_used)",
+               paper_table_s41_md(t)), file.path(fig_dir, "TS4_1_footprint_differences.md"), useBytes = TRUE)
+  used("TS4_1", c(find_tab(ta_name), find_tab("09_network_fp_fetch.csv")))
+  cli::cli_alert_success("TS4_1: {.path {p}} and .md")
+})
+
+# --- manifest -------------------------------------------------------------------------------------------------------
+# figures not drawn in this run (--only) keep their earlier manifest rows and notes
+mf <- dplyr::distinct(dplyr::bind_rows(manifest))
+mp <- file.path(fig_dir, "20_paper_figures_sources.csv")
+np <- file.path(fig_dir, "20_paper_figures_notes.csv")
+nt <- dplyr::tibble(figure = sub("[ :].*$", "", notes), note = notes)
+if (file.exists(mp)) {
+  old <- paper_rd(mp)
+  mf <- dplyr::bind_rows(old[!old$figure %in% todo, ], mf)
+}
+if (file.exists(np)) {
+  old <- paper_rd(np)
+  nt <- dplyr::bind_rows(old[!old$figure %in% todo, ], nt)
+}
+mf <- mf[order(match(mf$figure, all_ids)), ]
+nt <- nt[order(match(nt$figure, all_ids)), ]
+write_csv_header(mf, mp, c("Spec 20: source table of each paper figure (first folder of --from-tables holding it).",
+                           paste0("Folders of the last run: ", paste(dirs, collapse = ", "))))
+write_csv_header(nt, np, "Spec 20: notes of the last run of each figure (fallbacks, reported numbers).")
+cli::cli_alert_success("Manifest {.path {mp}}, notes {.path {np}} ({length(notes)} new).")

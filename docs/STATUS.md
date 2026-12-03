@@ -1,6 +1,6 @@
 # Project status (handover note)
 
-Last update: 2026-11-27. Read this first in a new session, then `docs/project_plan.md` and `CLAUDE.md`.
+Last update: 2026-12-03. Read this first in a new session, then `docs/project_plan.md` and `CLAUDE.md`.
 
 ## Analysis on stand-by from 2026-11-19 (reopened 2026-11-25 for specs 19 and 17, 2026-11-27 for spec 18, G)
 
@@ -9,6 +9,17 @@ Everything up to spec 16 and the close-out fixes is merged on `main` (spec 16 fi
 SkyVUE reader (`docs/local/cluster_commands_spec14.md`, section "Close-out"; the 2026-11-20 rerun left 4 June 2026 days
 failing, fixed by spec 14 amendment 3 on `main`: rerun 14a + 14c for DE-Tha when the analysis reopens, no hurry, G).
 Nothing else is running or scheduled.
+
+**Spec 20 (paper figures v1; branch `spec-20-paper-figures`, 2026-12-03): all figures drawn on the PC as PNG in
+`output/figures/paper/` from the frozen and collected tables** (`scripts/20_paper_figures.R`, sources and fallbacks
+in `20_paper_figures_sources.csv` / `20_paper_figures_notes.csv`; inventory in `docs/figure_inventory.md`). Interim
+until four light cluster jobs run (G's go; ≈ 1 CPU-hour; `docs/local/cluster_commands_spec20.md`): F4 has the exact
+Monte Carlo references ERA5 − PBLHmod and PBLHmod-clim − PBLHmod but not yet ERA5 − PBLHmod-clim (needs `20c`; FS4_4
+not drawn); F5 (b) shows ERA5 − PBLHmod (needs `19a --rows-out`); FS6_1 uses the paired frozen growth tables (needs
+`11 --growth-only` for DE-RuS, DE-HoH, FR-Fon, FR-Lus); FS5_1 shows hour (UTC) and season only, no day / night (needs
+`20b`). GAM dropped (phase 4, G). Open for the figures: FS11_4 drawn before the spec-18 Panofsky rework (not on any
+branch yet); FR-Hes marked ‡ in F9 / FS11_2 (canopy-height check open); IGBP and pair colours are placeholders.
+F3: no spec-15 exception is lost or gained when day and night are joined (CH-Dav, IT-Ren, DE-Tha stay).
 
 **Spec 18 (PBLH source and EC fluxes; branch `spec-18-pblh-ec-fluxes`, 2026-11-27): local test done, cluster run
 pending G's go** (runbook `docs/local/cluster_commands_spec18.md`, starts with a `renv::restore()` job for ggrepel;

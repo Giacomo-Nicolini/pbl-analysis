@@ -99,7 +99,8 @@ alpine_basis <- function(r, set, subset, require_ffp = TRUE) {
 #' @param ustar_thr ONEFlux VUT u* threshold of each row's year [m s-1] (`NA` where not available).
 #' @return `r` with `ln_h_pblhmod_era5` [-, ln(h PBLHmod / h ERA5)], `zm_h_era5`, `zm_h_pblhmod` [-, zm / h],
 #'   `w_sigma` [m s-1], `sw_ustar` [-, sigma_w / u*], `below_ustar_thr` [logical], `ta_diff_pp` [pp, TA ERA5 - TA
-#'   PBLHmod], `lnx80_era5_pblhmod` [-, ln(x_80 ERA5 / x_80 PBLHmod)].
+#'   PBLHmod], `ta_diff_clim_pp` [pp, TA ERA5 - TA PBLHmod-clim; spec 20], `lnx80_era5_pblhmod` [-, ln(x_80 ERA5 /
+#'   x_80 PBLHmod)].
 alpine_row_vars <- function(r, w_sigma, ustar_thr) {
   pos <- function(x) ifelse(is.finite(x) & x > 0, x, NA_real_)
   r$ln_h_pblhmod_era5 <- log(pos(r$h_pblhmod) / pos(r$h_era5))
@@ -111,6 +112,7 @@ alpine_row_vars <- function(r, w_sigma, ustar_thr) {
   ta <- function(cs) if (is.null(r[[paste0("ta__", cs)]])) rep(NA_real_, nrow(r)) else r[[paste0("ta__", cs)]]
   x80 <- function(cs) if (is.null(r[[paste0("x80__", cs)]])) rep(NA_real_, nrow(r)) else r[[paste0("x80__", cs)]]
   r$ta_diff_pp <- 100 * (ta("era5") - ta("pblhmod"))
+  r$ta_diff_clim_pp <- 100 * (ta("era5") - ta("pblhmod_clim")) # spec 20: main pair of the text (figure F5 b)
   r$lnx80_era5_pblhmod <- log(pos(x80("era5")) / pos(x80("pblhmod")))
   r
 }
@@ -267,12 +269,14 @@ alpine_table_headers <- function(threshold_pp = 5, min_n = 50) {
 #'
 #' @param r Rows of one or more sites ([alpine_row_vars()]); @param basis Logical row basis (main subset).
 #' @return Tibble: `site_id`, `zl_class` (neutral / stable), `ta_diff_pp` [pp], `lnx80_era5_pblhmod` [-],
-#'   `ln_h_era5_pblhmod` [-, = -ln_h_pblhmod_era5], `zm_h_era5` [-].
+#'   `ln_h_era5_pblhmod` [-, = -ln_h_pblhmod_era5], `zm_h_era5` [-], `ta_diff_clim_pp` [pp, TA ERA5 - TA
+#'   PBLHmod-clim; spec 20, last column].
 alpine_night_rows <- function(r, basis) {
   i <- basis & r$daynight %in% "night" & r$zl_class %in% c("neutral", "stable")
   dplyr::tibble(site_id = r$site_id[i], zl_class = r$zl_class[i], ta_diff_pp = r$ta_diff_pp[i],
                 lnx80_era5_pblhmod = r$lnx80_era5_pblhmod[i], ln_h_era5_pblhmod = -r$ln_h_pblhmod_era5[i],
-                zm_h_era5 = r$zm_h_era5[i])
+                zm_h_era5 = r$zm_h_era5[i],
+                ta_diff_clim_pp = if (is.null(r$ta_diff_clim_pp)) NA_real_ else r$ta_diff_clim_pp[i])
 }
 
 #' Row-level R2 of the night rows (spec 19 section 2)

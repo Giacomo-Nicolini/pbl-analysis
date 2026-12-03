@@ -20,6 +20,9 @@
 #          [--cells=FILE] [--spec15=FILE] [--measured-tables=DIR]
 #        Rscript scripts/19a_site_descriptors.R --from-tables=DIR [--figures=DIR]  (figures only, from the collected
 #          19_* tables; --figures: output folder, default <output_dir>/figures)
+#        Rscript scripts/19a_site_descriptors.R --sites=CH-Dav,IT-Ren --row-sites=CH-Dav,IT-Ren --rows-out=FILE
+#          (spec 20, figure F5 b: writes only the night rows of the row sites, with ta_diff_clim_pp = TA ERA5 - TA
+#          PBLHmod-clim, to FILE; no other table or figure, so nothing of the 39-site run is overwritten)
 
 for (f in list.files(here::here("R"), pattern = "\\.R$", full.names = TRUE)) source(f)
 
@@ -29,7 +32,7 @@ opt <- function(k, def = NULL) {
   if (length(v)) v else def
 }
 known <- c("--sites-file", "--sites", "--row-sites", "--flow-sites", "--label-sites", "--cells", "--spec15",
-           "--measured-tables", "--from-tables", "--figures")
+           "--measured-tables", "--from-tables", "--figures", "--rows-out")
 bad <- setdiff(sub("=.*$", "", grep("^--", args, value = TRUE)), known)
 if (length(bad)) cli::cli_abort("Unknown argument{?s}: {.val {bad}}.")
 split <- function(x) trimws(strsplit(x, ",")[[1]])
@@ -151,6 +154,15 @@ nr <- dplyr::bind_rows(nr_l)
 wh <- dplyr::bind_rows(wh_l)
 lg <- dplyr::bind_rows(log_l)
 if (nrow(desc) == 0) cli::cli_abort("No site processed.")
+if (!is.null(opt("rows-out"))) {
+  ro <- opt("rows-out")
+  if (!nrow(nr)) cli::cli_abort("No night rows of the row sites ({.val {row_sites}}): nothing written.")
+  dir.create(dirname(ro), recursive = TRUE, showWarnings = FALSE)
+  write_csv_header(nr, ro, c(hd$rows, "Spec 20 (--rows-out): ta_diff_clim_pp = TA ERA5 - TA PBLHmod-clim [pp] (main pair of the text)."))
+  print(as.data.frame(lg), row.names = FALSE)
+  cli::cli_alert_success("{nrow(nr)} night rows of {paste(unique(nr$site_id), collapse = ', ')} -> {.path {ro}} (no other output).")
+  quit(save = "no")
+}
 
 write_csv_header(desc, file.path(tables_dir, "19_site_descriptors.csv"), hd$descriptors)
 rl <- if (nrow(nr)) alpine_row_level(nr) else dplyr::tibble()

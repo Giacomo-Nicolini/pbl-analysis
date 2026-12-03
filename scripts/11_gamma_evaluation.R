@@ -36,7 +36,7 @@
 # With the sites and cases of spec 11 D (FR-Gri FI-Hyy CH-Dav BE-Bra, --cases=default,clim,gamma001,gamma0025,
 # gamma_era5daily,gamma_era5clim_zmin1000,gamma_era5clim_bgonly) the tables of spec 11 D are unchanged.
 #
-# Usage: Rscript scripts/11_gamma_evaluation.R [SITE ...] [--cases=a,b,...] [--n-boot=N]
+# Usage: Rscript scripts/11_gamma_evaluation.R [SITE ...] [--cases=a,b,...] [--n-boot=N] [--prefix=P] [--growth-only]
 #   Default sites: BE-Bra and the sites of config/measured_run_sites.txt; default cases: default, clim, gamma_med,
 #   gamma_site, gamma0025. Profile: env var R_CONFIG_ACTIVE (default | cluster).
 
@@ -48,7 +48,11 @@ case_arg <- grep("^--cases=", args, value = TRUE)
 pfx_arg <- grep("^--prefix=", args, value = TRUE)
 # output prefix (spec 17: --prefix=17 writes 17_* tables and figures; default 11 = the spec-11 outputs)
 pfx <- if (length(pfx_arg) == 1) sub("^--prefix=", "", pfx_arg) else "11"
-site_ids <- setdiff(args, c(nb_arg, case_arg, pfx_arg))
+# Spec 20 (paper figures v1): --growth-only skips every metric and writes only the clear-day growth tables
+# <pfx>_growth_clearday_<site>.csv (paired, as always) and <pfx>_growth_display_<site>.csv (unpaired display data with
+# quartiles and the censoring shares; figure F8 / FS6_1); no figure, no network table. Use with --prefix=20.
+growth_only <- "--growth-only" %in% args
+site_ids <- setdiff(args, c(nb_arg, case_arg, pfx_arg, "--growth-only"))
 bad_arg <- grep("^--", site_ids, value = TRUE)
 if (length(bad_arg) > 0) cli::cli_abort("Unknown option{?s} {.val {bad_arg}}.")
 opts <- measured_compare_options()
@@ -148,7 +152,7 @@ eval_site <- function(site_id, o) {
   era <- list(era5_blh_center = rd("era5_blh_center"), era5_blh_bilinear = rd("era5_blh_bilinear"))
 
   # --- regime shares and stable / neutral heights (bgonly vs clim vs default; gamma_med, gamma_site) ---
-  for (k in intersect(c("default", "clim", "gamma0025", "gamma_era5clim_bgonly", "gamma_med", "gamma_site", "gamma_ec", "gamma_ec_daily"), cases)) {
+  for (k in if (growth_only) character() else intersect(c("default", "clim", "gamma0025", "gamma_era5clim_bgonly", "gamma_med", "gamma_site", "gamma_ec", "gamma_ec_daily"), cases)) {
     d <- raw[[k]]
     push("reg_h", dplyr::bind_rows(lapply(c("stable", "unstable_diag", "convective"), function(r) {
       i <- d$regime %in% r & !is.na(d$pblh_m)
@@ -162,7 +166,7 @@ eval_site <- function(site_id, o) {
 
   # --- PBLHmod vs ERA5 tower cell (ERA5 hours), every case ---
   era_c <- dplyr::rename(era$era5_blh_center, timestamp_utc = timestamp_start_utc)
-  for (k in cases) {
+  for (k in if (growth_only) character() else cases) {
     pt <- pair_table(match_halfhours_to_hours(std[[k]], era_c$timestamp_utc), era_c, k)
     x <- pt[pt$regime %in% "convective", ]
     push("wide", metric_row(x, site_id, k, "era5_blh_center", "convective"))
@@ -213,6 +217,7 @@ eval_site <- function(site_id, o) {
   for (k in cases) {
     tb <- measured_time_base(meas, std[[k]], era, step_s = step_s)
     tbs[[k]] <- tb
+    if (growth_only) next
     pt <- pair_table(tb$mod, exact_ref(tb$meas), k)
     a <- apparent_solar_hour(pt$timestamp_utc + tb$mid_s, meta$lon)
     pt$in_window <- a >= opts$aerosol_window[1] & a < opts$aerosol_window[2]
@@ -294,6 +299,27 @@ eval_site <- function(site_id, o) {
                                                                          day_id = g_clear$day_id), season),
                                          n_clear_days = dplyr::n_distinct(day_id), .groups = "drop"))
   nd$label <- paste0(nd$n_clear_days, " clear days")
+  if (growth_only) {
+    # spec 20: unpaired display data (each variable on its own valid values of the clear days; median, q25, q75 and
+    # n per season x apparent solar hour, NA where n < 10) with the censoring shares of a turbulence source
+    disp <- dplyr::mutate(dd$lines, site_id = site_id, reference = rf$src, type = rf$type, .before = 1)
+    disp$season <- as.character(disp$season)
+    if (!is.null(dd$strip)) {
+      st <- dd$strip
+      st$season <- as.character(st$season)
+      disp <- dplyr::left_join(disp, st[c("season", "ast_hour", "n_usable", "share_below", "share_lower_bound")],
+                               by = c("season", "ast_hour"))
+    } else {
+      disp$n_usable <- NA_integer_
+      disp$share_below <- disp$share_lower_bound <- NA_real_
+    }
+    nd$season <- as.character(nd$season)
+    disp$n_clear_days <- nd$n_clear_days[match(disp$season, nd$season)]
+    p_disp <- file.path(tables_dir, paste0(pfx, "_growth_display_", site_id, ".csv"))
+    readr::write_csv(disp, p_disp)
+    cli::cli_alert_success("{.path {p_disp}}")
+    return(o)
+  }
   # caption wording G 2026-11-26; the censoring sentences only where the source has censoring codes (Cloudnet)
   cap <- paste0("Model and ERA5 curves: all clear days. ",
                 if (rf$type == "turbulence") {
@@ -354,6 +380,11 @@ for (site_id in site_ids) {
 }
 site_status <- dplyr::bind_rows(site_status)
 if (all(site_status$status == "error")) cli::cli_abort("Every site failed: nothing to write.")
+if (growth_only) {
+  print(as.data.frame(site_status), row.names = FALSE)
+  cli::cli_alert_success("Growth tables only (--growth-only): {.path {tables_dir}}.")
+  quit(save = "no", status = as.integer(any(site_status$status %in% c("error", "error_growth"))))
+}
 
 # --- tables ---
 wide <- dplyr::bind_rows(wide)

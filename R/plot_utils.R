@@ -160,7 +160,55 @@ pblh_sources_style <- local({
     row("lc_crop_grass", "land_cover", k["orange"], "crop / grass", 1),
     row("lc_dbf", "land_cover", k["green"], "DBF", 2),
     row("lc_evergreen_mixed", "land_cover", k["blue_dark"], "ENF / MF / EBF", 3),
-    row("lc_wetland", "land_cover", k["sky"], "wetland", 4)
+    row("lc_wetland", "land_cover", k["sky"], "wetland", 4),
+    # --- Spec 20 (paper figures v1, G 2026-12-03): placeholder colours until G sets the final ones -----------------
+    # Land cover (IGBP) of the station ids: qualitative set chosen from the Tol palettes so that every pair stays
+    # apart for normal, protan and deutan vision (min CIEDE2000 12.4) and from the four source colours; text contrast
+    # on white >= 3. Order = station order of the paper figures (forests, shrub / grass / crop, wetland).
+    row("ENF", "igbp", "#01665E", "ENF", 1),
+    row("EBF", "igbp", "#5D3A9B", "EBF", 2),
+    row("MF", "igbp", "#222255", "MF", 3),
+    row("DBF", "igbp", "#8C510A", "DBF", 4),
+    row("CSH", "igbp", "#663333", "CSH", 5),
+    row("GRA", "igbp", "#EE6677", "GRA", 6),
+    row("CRO", "igbp", "#A6761D", "CRO", 7),
+    row("WET", "igbp", "#7570B3", "WET", 8),
+    # Source pairs (difference = first minus second); distinct from the source and IGBP colours (min CIEDE2000 16.8,
+    # normal / protan / deutan). ERA5 - PBLHmod-clim is the main pair of the text.
+    row("era5_vs_pblhmod_clim", "paper_pair", "#33BBEE", "ERA5 − PBLHmod-clim", 1),
+    row("pblhmod_clim_vs_pblhmod", "paper_pair", "#EECC66", "PBLHmod-clim − PBLHmod", 2),
+    row("era5_vs_pblhmod", "paper_pair", "#BBBBBB", "ERA5 − PBLHmod", 3),
+    # PBLH sources of the paper figures: colours as the working figures, circles only (G): filled, PBLHmod-clim open
+    row("era5_blh_center", "paper_source", k["vermillion"], "ERA5", 1, shape = 16),
+    row("pblhmod_clim", "paper_source", k["green"], "PBLHmod-clim", 2, shape = 1),
+    row("pblhmod_default", "paper_source", k["blue"], "PBLHmod", 3, shape = 16),
+    row("measured", "paper_source", k["black"], "measured", 4, shape = 16),
+    # PBLHmod gamma cases of F7 / FS3_2 (circles only; legend and within-station order)
+    row("era5_blh_center", "paper_gamma_case", k["vermillion"], "ERA5", 1, shape = 16),
+    row("clim", "paper_gamma_case", k["green"], "PBLHmod-clim", 2, shape = 1),
+    row("default", "paper_gamma_case", k["blue"], "PBLHmod, γ = 0.01 (default)", 3, shape = 16),
+    row("gamma_med", "paper_gamma_case", k["purple"], "PBLHmod, γ = 0.0046 (network median)", 4, shape = 16),
+    row("gamma0025", "paper_gamma_case", k["orange"], "PBLHmod, γ = 0.0025 (ETC code)", 5, shape = 16),
+    row("gamma_site", "paper_gamma_case", k["grey_dark"], "PBLHmod, γ = site median", 6, shape = 16),
+    # Measured-site marks of the map (rings, no triangles)
+    row("meas_aerosol", "paper_meas", k["black"], "aerosol MLH (primary)", 1, shape = 1),
+    row("meas_turbulence", "paper_meas", k["black"], "Cloudnet ε MLH (primary; double ring)", 2, shape = 1),
+    row("meas_secondary", "paper_meas", "grey55", "secondary MLH", 3, shape = 1),
+    # Elements of the paper figures
+    row("paper_zebra", "element", "grey94", "station band", 30),
+    row("paper_stem", "element", "grey78", "0 to median", 31),
+    row("paper_ref", "element", "grey45", "reference line", 32, "dashed"),
+    row("paper_network", "element", k["black"], "network", 33),
+    row("paper_land", "element", "grey88", "land", 34),
+    row("paper_sea", "element", "white", "sea", 35),
+    row("paper_border", "element", "grey60", "border", 36),
+    row("removed_qc_paper", "fp_share_paper", k["purple"], "removed by data QC", 1),
+    row("removed_used_paper", "fp_share_paper", k["orange"], "removed by the measured-NEE filter", 2),
+    row("kept_paper", "fp_share_paper", k["green"], "kept after all filters", 3),
+    row("ustar_removed", "paper_ustar", "grey70", "removed by the u* filter", 1),
+    row("ustar_accepted", "paper_ustar", "grey20", "accepted (u* ≥ threshold)", 2),
+    row("nee", "paper_flux", k["black"], "NEE − RECO_NT", 1, shape = 16),
+    row("fc", "paper_flux", "grey50", "FC − RECO_NT", 2, shape = 1)
   )
 })
 
@@ -359,8 +407,8 @@ geom_line_comparable <- function(data, mapping, group_cols, x, linewidth = 0.6) 
 #' @param lon Site longitude [decimal degrees E]; @param mid_s Offset from the time stamp to the interval midpoint [s].
 #' @param n_min Smallest number of values for a median [-] (default 10).
 #' @param kind Measured kind per row of `g` (`exact`, `below`, `lower_bound`, `NA` = not usable), or `NULL`.
-#' @return List: `lines` (`season`, `ast_hour` [h], `x` [h, bin centre], `variable`, `n`, `median` [m, `NA` if
-#'   n < n_min]), `points` (`season`, `ast_hour`, `x`, `variable`, `pblh_m` [m]), `strip` (`NULL`, or `season`,
+#' @return List: `lines` (`season`, `ast_hour` [h], `x` [h, bin centre], `variable`, `n`, `median`, `q25`, `q75`
+#'   [m, `NA` if n < n_min; quartiles for the spec-20 notch band]), `points` (`season`, `ast_hour`, `x`, `variable`, `pblh_m` [m]), `strip` (`NULL`, or `season`,
 #'   `ast_hour`, `x`, `n_usable`, `share_below`, `share_lower_bound` [0-1]).
 growth_display_data <- function(g, vars, meas_var, lon, mid_s, n_min = 10, kind = NULL) {
   season <- season_of(g$timestamp_utc)
@@ -370,15 +418,18 @@ growth_display_data <- function(g, vars, meas_var, lon, mid_s, n_min = 10, kind 
     dplyr::tibble(season = season[ok], ast_hour = ast[ok], variable = v, pblh_m = g[[v]][ok])
   }))
   s <- dplyr::summarise(dplyr::group_by(long, season, ast_hour, variable), n = dplyr::n(),
-                        median = stats::median(pblh_m), .groups = "drop")
+                        median = stats::median(pblh_m), q25 = stats::quantile(pblh_m, 0.25, names = FALSE),
+                        q75 = stats::quantile(pblh_m, 0.75, names = FALSE), .groups = "drop")
   grid <- expand.grid(season = levels(season), ast_hour = 0:23, variable = vars, stringsAsFactors = FALSE)
   grid$season <- factor(grid$season, levels = levels(season))
   lines <- dplyr::left_join(dplyr::as_tibble(grid), s, by = c("season", "ast_hour", "variable"))
   lines$n[is.na(lines$n)] <- 0L
   lines$median[lines$n < n_min] <- NA_real_
+  lines$q25[lines$n < n_min] <- NA_real_
+  lines$q75[lines$n < n_min] <- NA_real_
   lines$x <- lines$ast_hour + 0.5
   lines <- lines[order(lines$variable, lines$season, lines$ast_hour),
-                 c("season", "ast_hour", "x", "variable", "n", "median")]
+                 c("season", "ast_hour", "x", "variable", "n", "median", "q25", "q75")]
   few <- s[s$variable == meas_var & s$n < n_min, c("season", "ast_hour")]
   pts <- dplyr::semi_join(long[long$variable == meas_var, ], few, by = c("season", "ast_hour"))
   pts$x <- pts$ast_hour + 0.5
@@ -461,4 +512,133 @@ plot_growth_clearday <- function(dd, pal, labs, meas_var, window = NULL, day_lab
     theme_pblh() +
     ggplot2::guides(colour = ggplot2::guide_legend(nrow = 2, order = 1),
                     fill = ggplot2::guide_legend(ncol = 1, order = 2))
+}
+
+# --- Spec 20: paper figures v1 (shared design rules, one place; G 2026-12-02/03) ------------------------------------
+# No title, subtitle or caption inside an image (captions live in the text); panel letters top left; the planetary
+# boundary-layer height is always "PBLH" (never "h"); station ids coloured by land cover (IGBP) with one IGBP legend
+# per figure; sources differ by colour and fill only (circles); one colour per source pair; equal panel heights
+# (patchwork); 174 mm wide (84 mm single column), PNG 300 dpi, fonts >= 7 pt.
+
+#' Colours of the land-cover (IGBP) classes
+#'
+#' @param classes IGBP classes [character]; `NULL` = every class of the style table.
+#' @return Named character vector of colours (names = classes, station-order of the classes); aborts on a class
+#'   without a style row.
+igbp_colours <- function(classes = NULL) {
+  ids <- if (is.null(classes)) style_ids("igbp") else style_ids("igbp", unique(classes))
+  miss <- setdiff(unique(stats::na.omit(classes)), ids)
+  if (length(miss)) cli::cli_abort("No IGBP colour for {.val {miss}} ({.code pblh_sources_style}, group igbp).")
+  style_of(ids, "colour", "igbp")
+}
+
+#' Colours of the source pairs (difference = first minus second)
+#'
+#' @return Named character vector (names = pair ids: `era5_vs_pblhmod_clim` (main), `pblhmod_clim_vs_pblhmod`,
+#'   `era5_vs_pblhmod`).
+pair_colours <- function() style_of(style_ids("paper_pair"), "colour", "paper_pair")
+
+#' Theme of the paper figures (spec 20)
+#'
+#' theme_bw at 8 pt (tick labels and legends 7 pt), strips left-aligned (panel letters top left), legend at the bottom.
+#' Titles, subtitles and captions are never set by the paper figure functions.
+#'
+#' @param base_size Base font size [pt].
+#' @param markdown_y Station ids on the y axis as coloured markdown ([paper_site_labels()]) [logical].
+#' @param markdown_x Same for the x axis [logical].
+#' @return A ggplot2 theme.
+theme_paper <- function(base_size = 8, markdown_y = FALSE, markdown_x = FALSE) {
+  t <- ggplot2::theme_bw(base_size = base_size) +
+    ggplot2::theme(
+      panel.grid.minor = ggplot2::element_blank(),
+      axis.text = ggplot2::element_text(size = 7),
+      legend.text = ggplot2::element_text(size = 7),
+      legend.title = ggplot2::element_text(size = 7.5),
+      strip.text = ggplot2::element_text(size = 7.5, hjust = 0),
+      strip.background = ggplot2::element_rect(fill = "grey92", colour = NA),
+      legend.position = "bottom",
+      legend.key.size = ggplot2::unit(0.8, "lines"),
+      legend.margin = ggplot2::margin(0, 0, 0, 0),
+      panel.spacing = ggplot2::unit(0.5, "lines"),
+      plot.tag = ggplot2::element_text(size = 9, face = "bold"),
+      plot.tag.position = c(0, 1)
+    )
+  if (markdown_y) t <- t + ggplot2::theme(axis.text.y = ggtext::element_markdown(size = 7))
+  if (markdown_x) t <- t + ggplot2::theme(axis.text.x = ggtext::element_markdown(size = 7))
+  t
+}
+
+#' Station labels coloured by land cover (markdown for ggtext)
+#'
+#' @param site_id Station codes [character]; @param igbp IGBP class per station [character].
+#' @param suffix Text appended to each id (e.g. exception marks) [character, recycled]; markdown characters escaped.
+#' @return Named character vector (names = `site_id`) of `<span style='color:...'>id</span>` strings.
+paper_site_labels <- function(site_id, igbp, suffix = "") {
+  col <- igbp_colours(igbp)[igbp]
+  suffix <- gsub("([*_])", "\\\\\\1", rep_len(suffix, length(site_id)))
+  stats::setNames(paste0("<span style='color:", col, "'>", site_id, suffix, "</span>"), site_id)
+}
+
+#' Station order of the paper figures: land cover (IGBP style order), then a value
+#'
+#' @param site_id Station codes; @param igbp IGBP class per station; @param value Ordering value per station.
+#' @param decreasing Order the value decreasing within a class [logical].
+#' @return Station codes in order (first = top of a station axis).
+paper_site_order <- function(site_id, igbp, value = NULL, decreasing = FALSE) {
+  rank_igbp <- match(igbp, style_ids("igbp"))
+  v <- if (is.null(value)) rep(0, length(site_id)) else if (decreasing) -value else value
+  site_id[order(rank_igbp, v, site_id, na.last = TRUE)]
+}
+
+#' Legend strip of the IGBP classes (one per figure, attached below with patchwork)
+#'
+#' @param classes IGBP classes present in the figure [character].
+#' @return ggplot (classes as coloured text in one row).
+igbp_legend_plot <- function(classes) {
+  cl <- style_ids("igbp", unique(classes))
+  d <- dplyr::tibble(x = seq_along(cl), lab = cl)
+  ggplot2::ggplot(d, ggplot2::aes(x, 0, label = lab, colour = lab)) +
+    ggplot2::annotate("text", x = 0.4, y = 0, label = "Land cover (IGBP):", hjust = 1, size = 7 / ggplot2::.pt) +
+    ggplot2::geom_text(size = 7 / ggplot2::.pt, fontface = "bold", show.legend = FALSE) +
+    ggplot2::scale_colour_manual(values = igbp_colours(cl)) +
+    ggplot2::scale_x_continuous(limits = c(-2.2, max(length(cl), 6) + 0.5), expand = c(0, 0)) +
+    ggplot2::theme_void()
+}
+
+#' Attach the IGBP legend strip below a figure (patchwork)
+#'
+#' @param p ggplot or patchwork; @param classes IGBP classes present; @param height_mm Strip height [mm].
+#' @return patchwork.
+with_igbp_legend <- function(p, classes, height_mm = 5) {
+  patchwork::wrap_plots(p, igbp_legend_plot(classes), ncol = 1,
+                        heights = grid::unit(c(1, height_mm), c("null", "mm")))
+}
+
+#' Facet labeller with panel letters ("a  unstable", "b  neutral", ...)
+#'
+#' @param levels Facet levels in panel order [character]; @param labels Display labels (default `levels`).
+#' @param start Index of the first letter [integer].
+#' @return Named character vector for `ggplot2::as_labeller()`.
+paper_letters <- function(levels, labels = levels, start = 1L) {
+  stats::setNames(paste0(letters[seq_along(levels) + start - 1L], "   ", labels), levels)
+}
+
+#' Approximate 95 % confidence interval of a median (boxplot notch; McGill et al. 1978)
+#'
+#' median +- 1.58 IQR / sqrt(n).
+#'
+#' @param median,q25,q75 Median and quartiles [unit of the data]; @param n Number of values [-].
+#' @return Tibble `lo`, `hi` [unit of the data]; `NA` where `n` < 1.
+notch_ci <- function(median, q25, q75, n) {
+  half <- ifelse(is.finite(n) & n >= 1, 1.58 * (q75 - q25) / sqrt(n), NA_real_)
+  dplyr::tibble(lo = median - half, hi = median + half)
+}
+
+#' Save a paper figure (PNG, 300 dpi; spec 20)
+#'
+#' @param p ggplot or patchwork; @param name File name without extension; @param height_mm Height [mm].
+#' @param width_mm Width [mm] (174 double column, 84 single column); @param dir Output folder.
+#' @return Path of the PNG, invisibly.
+save_paper_figure <- function(p, name, height_mm, width_mm = 174, dir) {
+  invisible(save_figure(p, name, width_cm = width_mm / 10, height_cm = height_mm / 10, dir = dir, formats = "png"))
 }

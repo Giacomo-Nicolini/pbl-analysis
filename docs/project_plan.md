@@ -33,7 +33,7 @@ Status: agreed design, v0.1 (2026-10-08). Living document: update as decisions c
 | 1 | PBLHmod v2 (Kljun App. B + B&G slab), with options and unit tests; regression vs legacy (PBLH column in L2 FLUXES) | `R/pblh_*.R`, `tests/` |
 | 2 | Standardizers for reference data (ERA5, measured, PBLHmod) into standard files | `data/standard/` |
 | 3 | Evaluation: PBLHmod vs ERA5 at all sites; three-way comparison where measurements exist; triple collocation | stats, figures |
-| 4 | Error attribution: conditions and causes of disagreement | GAM models, figures |
+| 4 | Error attribution: conditions and causes of disagreement | binned statistics, figure FS5_1 (GAM dropped, spec 20) |
 | 5 | Footprint error propagation: 5a deterministic swap of the PBLH source (spec 08); 5b Monte Carlo (half-hourly and climatologies) | sensitivity results |
 | 6 | Paper (Quarto) and data/code release (Zenodo) | `paper/` |
 
@@ -207,7 +207,10 @@ too shallow when deep") is a **hypothesis under test**.
   Candidate ERA5-based drivers (proposed 2026-10-15, to discuss): ERA5 cloud base height (cloud presence and
   low-cloud capping of the CBL); the difference between ERA5 and EC sensible heat flux (does an ERA5 BLH error follow
   an ERA5 surface-forcing error?); 3×3 BLH spread.
-- Methods: binned statistics, then GAMs (`mgcv`).
+- Methods: binned statistics only. **GAM dropped (G, 2026-12-03, spec 20 section 4)**: replaced by the supplementary
+  figure FS5_1 (binned median and IQR of ln(PBLHmod-clim / ERA5) by ERA5 cloud class, ERA5 − EC H, ERA5 3×3 spread,
+  hour and season, day and night separately, and per station against land cover, sub-grid orography SD and zm;
+  `scripts/20b_driver_bins.R`, `scripts/20_paper_figures.R`); no model fitting.
 
 ## Footprint error propagation (phase 5)
 

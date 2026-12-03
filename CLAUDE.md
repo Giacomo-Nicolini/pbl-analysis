@@ -374,6 +374,20 @@ so code must be reproducible, documented and traceable to references.
   MLH sits on a night floor), all primary sources in the daytime Panofsky test. Panofsky et al. (1977) is not in the
   bib yet (G to check).
 
+## Paper figures (spec 20; G 2026-12-03)
+
+- `scripts/20_paper_figures.R --from-tables=DIR1,DIR2,... [--figures=DIR] [--only=F1,...]` draws the paper figures
+  (F1–F9, FS3_1–FS11_5, Table S4.1) as PNG into `<output_dir>/figures/paper/` from frozen and collected tables only
+  (folders searched in order); writes `20_paper_figures_sources.csv` and `20_paper_figures_notes.csv` (fallbacks).
+  Code `R/paper_figures.R`, `R/paper_figures_supp.R`, `R/paper_drivers.R`; rules in `R/plot_utils.R` (`theme_paper()`,
+  `igbp_colours()`, `pair_colours()`, `paper_site_labels()`, `notch_ci()`): no title / caption in images, panel letters,
+  station ids coloured by IGBP, "PBLH" never "h", pair ERA5 − PBLHmod-clim is the main pair. GAM dropped (phase 4):
+  drivers figure FS5_1.
+- Light cluster-side tables (`docs/local/cluster_commands_spec20.md`): `scripts/20b_driver_bins.R` (FS5_1),
+  `scripts/20c_mc_rows.R` (F4 reference ERA5 − PBLHmod-clim, FS4_4; needs the 16a draws),
+  `scripts/11_gamma_evaluation.R SITES --prefix=20 --growth-only` (unpaired `20_growth_display_<site>`, F8 / FS6_1),
+  `scripts/19a_site_descriptors.R --rows-out=FILE` (night rows with `ta_diff_clim_pp`, F5 b). Called directly.
+
 ## Cluster runs (spec 09)
 
 - **Per site**: `scripts/run_site.R SITE --steps=01,11a,02,04,08a [--force] [--with-oper]` runs each step in a fresh R
