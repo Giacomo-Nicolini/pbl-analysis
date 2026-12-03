@@ -262,6 +262,57 @@ binned medians, facets by site); `18_panofsky` (binned σv/u* against −h/L per
 source and the circularity note where PBLHmod is shown; `18b --label=` appends a run label (local test: "test: 4
 local sites").
 
+## Spec 20: paper figures v1 (`scripts/20_paper_figures.R`; `R/paper_figures.R`, `R/paper_figures_supp.R`)
+
+PNG only (174 mm wide, 300 dpi) in `<output_dir>/figures/paper/` (`--figures=DIR`), drawn from the frozen and
+collected tables (`--from-tables=DIR1,DIR2,...`, searched in order; no model run). No title, subtitle or caption in
+the images; panel letters; station ids coloured by IGBP (`igbp_colours()`, one IGBP legend per figure); "PBLH", never
+"h"; colours, shapes and labels from `pblh_sources_style` (groups `igbp`, `paper_pair`, `paper_source`,
+`paper_gamma_case`, `paper_meas`, `fp_share_paper`, `paper_ustar`, `paper_flux`; elements `paper_*`). Every run writes
+`20_paper_figures_sources.csv` (figure × source table actually read) and `20_paper_figures_notes.csv` (fallbacks and
+reported numbers) next to the figures; `--only=` keeps the rows of the figures not redrawn.
+
+| Paper figure | Function | Source table(s) | Replaces (working figure) |
+|---|---|---|---|
+| `F1_map` | `plot_paper_map()` | `config/sites.csv`, `config/measured_sites.csv`, `rnaturalearthdata::countries50` (offline) | none |
+| `F2_pblh_disagreement` | `plot_paper_logratio()` | `09_network_era5_metrics` (pairs 1, 6) | `09_network_logratio_<n>sites` |
+| `F3_ta_diff` | `plot_paper_ta_joined()`, `paper_exception_status()` | `09_network_fp_target_area` (etc, valid_qc_used, `daynight = all`) | `09_fp_ta_diff` (joined strata, main pair) |
+| `F4_mc_input_ranking` | `plot_paper_mc_ranking()`, `paper_mc_reference()` | `16_network_uncertainty`; `20_mc_rows_<site>` (reference ERA5 − PBLHmod-clim) | `16_input_ranking` |
+| `F5_night_drivers` | `plot_paper_night_drivers()`, `paper_night_drivers_table()`, `paper_row_fit()` | `09_network_fp_target_area`, `19_site_descriptors`; (b) `19_row_level_rows_clim` (else `19_row_level_rows`, ERA5 − PBLHmod) | `19s_alpine_drivers` (bottom row), `19s_row_level` |
+| `F6_top_affected` | `plot_paper_topaffected()` | `09_network_fp_topaffected` (etc, ERA5 − PBLHmod-clim) | `09_fp_topaffected` |
+| `F7_daytime_evaluation`, `F7_lollipop` | `plot_paper_decision()` | `11_gamma_decision` (4 cases) | `11_gamma_decision` |
+| `F8_growth_clearday` | `plot_paper_growth()`, `paper_growth_table()` | `20_growth_display_<site>` (CH-Dav, FR-Gri, FI-Hyy), else `11_growth_clearday_<site>` | `11_growth_clearday_<site>` |
+| `F9_night_flux_quality` | `plot_paper_flux_quality()` | `18_ustar_cross`, `18_storage_h`, `18_storage_nights`, `18_nee_residual`, `18_variables` | `18_sl_share`, `18_storage_h`, `18_nee_residual` (parts) |
+| `FS3_1_gamma_site` | `plot_paper_gamma_site()` | `09s_gamma_site`, `09s_gamma_network` | `09s_gamma_site` |
+| `FS3_2_daytime_evaluation_all` | `plot_paper_decision()` | `11_gamma_decision` (6 cases) | `11_gamma_decision` |
+| `FS4_1_ta_diff_detail` | `plot_paper_pairs_strata()` | `09_network_fp_target_area` (3 pairs, day / night) | `09_fp_ta_diff` |
+| `FS4_2_fetch_ratio` | `plot_paper_pairs_strata()` | `09_network_fp_fetch` | `09_fp_fetch_ratio` |
+| `FS4_3_icos_criteria` | `plot_paper_icos_criteria()` | `09_network_fp_icos_criteria` | `09_fp_icos_criteria` |
+| `FS4_4_mc_width` | `plot_paper_mc_width()` | `20_mc_rows_<site>` (cluster) | `16s_mc_width` |
+| `FS4_5_validity_flips` | `plot_paper_validity_flips()` | `16_oat_<site>` ([mc_flip_shares()]) | `16s_validity_flips` |
+| `FS5_1_drivers` | `plot_paper_drivers()`, `driver_bins_network()` | `20_driver_bins_<site>` (all run sites), else `04_metrics_<site>` (pair 6; hour UTC, season); `19_site_descriptors` | GAM (phase 4, dropped) |
+| `FS6_1_growth_all` | `plot_paper_growth()` | `20_growth_display_<site>` (7 measured sites), else `11_growth_clearday_<site>` | `11_growth_clearday_<site>` |
+| `FS9_1_gamma_ec_ratio` | `plot_paper_gamma_ratio()` | `17_gamma_ratio_vs_height` | `17_gamma_ratio_vs_height` |
+| `FS10_1_alpine_drivers` | `plot_paper_alpine_drivers()` | `19_site_descriptors` | `19s_alpine_drivers` |
+| `FS10_2_row_level` | `plot_paper_row_level()` | `19_row_level_rows` | `19s_row_level` |
+| `FS10_3_night_flows` | `plot_paper_night_flows()` | `19_night_flows` | `19s_night_flows` |
+| `FS11_1_sl_share` | `plot_paper_sl_share()` | `18_sl_share`, `18_variables` | `18_sl_share` |
+| `FS11_2_nee_residual` | `plot_paper_nee_residual()` | `18_nee_residual` | `18_nee_residual` |
+| `FS11_3_storage_pblh` | `plot_paper_storage_h()` | `18_storage_nights` (binned medians, IQR; no scatter) | `18_storage_h` |
+| `FS11_4_panofsky` | `plot_paper_panofsky()` | `18_panofsky_bins` | `18_panofsky` |
+| `FS11_5_scf` | `plot_paper_scf()` | `18_scf_h` | `18s_scf_h` |
+| `TS4_1_footprint_differences` (`.csv`, `.md`) | `paper_table_s41()`, `paper_table_s41_md()` | `09_network_fp_target_area`, `09_network_fp_fetch` | none |
+
+New tables of spec 20 (light scripts; cluster commands in `docs/local/cluster_commands_spec20.md`):
+
+| Table | Grain | Columns | Figure |
+|---|---|---|---|
+| `20_driver_bins_<site>` (`scripts/20b_driver_bins.R`; `#` header) | site × driver (`cloud`, `dh`, `cv9`, `hour` (AST), `season`, `all`) × bin × daynight (`day`, `night`; `hour`: `all`) | `site_id, driver, bin, bin_order, daynight, n, median, p25, p75` (ln(PBLHmod-clim / ERA5 tower cell) per ERA5 hour, step-04 pair 6 rows) | `FS5_1_drivers` |
+| `20_growth_display_<site>` (`scripts/11_gamma_evaluation.R --growth-only --prefix=20`) | season × AST hour × variable | `site_id, reference, type, season, ast_hour, x, variable, n, median, q25, q75, n_usable, share_lower_bound, share_below, n_clear_days` (unpaired display data, `growth_display_data()`) | `F8`, `FS6_1` |
+| `20_growth_clearday_<site>` (same run) | as `11_growth_clearday_<site>` | identical content (checked at FR-Gri, FI-Hyy, CH-Dav) | none |
+| `20_mc_rows_<site>` (`scripts/20c_mc_rows.R`, cluster: needs the 16a draws) | Monte Carlo row | `site_id, row_id, stratum, w_row, w_b, src_ta_pp__<pair>, src_lnx80__<pair>` (3 pairs), `width_ta_pp__<h option>, width_lnx80__<h option>` | `F4`, `FS4_4` |
+| `19_row_level_rows_clim` (`scripts/19a_site_descriptors.R --rows-out=`) | night row (CH-Dav, IT-Ren) | as `19_row_level_rows` plus `ta_diff_clim_pp` (ERA5 − PBLHmod-clim) | `F5` (b) |
+
 ## Stored footprint groups (spec 08 / 09 A5, storage c5)
 
 Each chunk (site × case × month or half-month, `<derived_dir>/footprint/<site>/chunks/<site>_<case>_<part>`) stores:

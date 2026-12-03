@@ -606,7 +606,8 @@ mc_flip_shares <- function(oat) {
 #' PBLH-source effect of the sampled rows (spec 15, from the 08b chunks)
 #'
 #' @param s Sample of 16a.
-#' @return Tibble: `row_id`, `stratum`, `w_row`, `w_b` ([mc_b_weights()]), and per pair (`era5_vs_pblhmod`, `pblhmod_clim_vs_pblhmod`)
+#' @return Tibble: `row_id`, `stratum`, `w_row`, `w_b` ([mc_b_weights()]), and per pair (`era5_vs_pblhmod`,
+#'   `pblhmod_clim_vs_pblhmod`, and since spec 20 `era5_vs_pblhmod_clim`)
 #'   `src_ta_pp__<pair>` [pp, first minus second] and `src_lnx80__<pair>` [-].
 mc_source_effects <- function(s) {
   out <- dplyr::tibble(row_id = s$row_id, stratum = s$stratum, w_row = s$w_row, w_b = mc_b_weights(s))
@@ -615,6 +616,9 @@ mc_source_effects <- function(s) {
     out[[paste0("src_ta_pp__", p)]] <- 100 * (s[[paste0("ta__", cs)]] - s$ta__pblhmod)
     out[[paste0("src_lnx80__", p)]] <- log(s[[paste0("x80__", cs)]] / s$x80__pblhmod)
   }
+  # spec 20: main pair of the text (figure F4 reference line, FS4_4); not used by mc_site_summary()
+  out$src_ta_pp__era5_vs_pblhmod_clim <- 100 * (s$ta__era5 - s$ta__pblhmod_clim)
+  out$src_lnx80__era5_vs_pblhmod_clim <- log(s$x80__era5 / s$x80__pblhmod_clim)
   out
 }
 
