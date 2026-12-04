@@ -1,26 +1,41 @@
 # Spec 18 amendment 1, parts B-D: storage share of night NEE (ratio of sums), the residual test on the same rows for
 # NEE and FC (profile stations), and the origin of the above-surface-layer rows (FR-Hes check, every site).
 
-#' Spec 18 amendment 1 (B): storage share of night-time NEE as a ratio of sums, with a night-block interval
+#' Storage-share statistics of spec 18 amendment 1 §B2, in table order
 #'
-#' Rows: night, profile SC (`SC_FLAG == 0`), L2 NEE with `NEE_DATA_FLAG == 0` (NEE = FC + SC), h valid. share =
-#' sum(SC) / sum(NEE) per row set x zm/h class (large fluxes weigh more; rows near zero cannot blow it up); 90 % interval
-#' from the night-block bootstrap ([night_block_boot()]). Sensitivity: median over nights of the nightly
-#' sum(SC) / sum(NEE), on nights with at least `night_min_rows` rows in the cell and |mean NEE| >= `night_min_mean`.
-#' `share_median_old`: the first run's statistic (median SC / NEE on rows with |NEE| > 0.5) on the same rows.
+#' `median_ratio` (i) = median of the half-hourly SC / NEE on rows with |NEE| > `nee_min_abs` (the first run's
+#' statistic); `ratio_of_sums` (ii) = sum(SC) / sum(NEE), signed (net contribution of storage to the night budget);
+#' `abs_share` (iii) = sum(|SC|) / (sum(|FC|) + sum(|SC|)), bounded 0-1, no sign cancellation, no near-zero
+#' denominator (F9 b default, G 2026-12-04).
+#' @return Character vector.
+storage_share_statistics <- function() c("median_ratio", "ratio_of_sums", "abs_share")
+
+#' Spec 18 amendment 1 (B, B2): storage share of night-time NEE, three statistics x two row sets
 #'
-#' @param r Rows ([pblh_ec_site_rows()]); @param site_id Station; @param sources h sources.
-#' @param threshold zm/h threshold [-]; @param n_boot,seed Bootstrap; @param night_min_mean Nightly |mean NEE| floor
-#'   [umol m-2 s-1]; @param night_min_rows Minimum rows of a night in the cell.
-#' @return Tibble: `site_id`, `source`, `row_set` (`ustar_passed` = USTAR >= VUT threshold, the rows of sections 2-3
-#'   and of F9; `all_night`), `zm_h_class` (`all`, `zm_h_le_0.1`, `zm_h_gt_0.1`), `n_rows`, `n_nights`, `sum_sc`,
-#'   `sum_nee` [mmol m-2 over the rows], `share`, `lo90`, `hi90` [-], `share_night_median` [-], `n_nights_median`,
-#'   `night_min_mean`, `night_min_rows`, `share_median_old` [-].
+#' Rows: night, profile SC (`SC_FLAG == 0`), L2 NEE with `NEE_DATA_FLAG == 0` and L2 FC (NEE = FC + SC), h valid; the
+#' same rows for every statistic, so that the statistics can be compared ([storage_share_statistics()]). Per row set x
+#' zm/h class: (i) `median_ratio`, (ii) `ratio_of_sums`, (iii) `abs_share`; 90 % interval for (ii) and (iii) from one
+#' night-block bootstrap ([night_block_boot()], nights resampled jointly for both). `share_sc_neg` = share of the rows
+#' with SC < 0 (flushing). Sensitivity of (ii), on its rows only: median over nights of the nightly sum(SC) / sum(NEE),
+#' nights with at least `night_min_rows` rows in the cell and |mean NEE| >= `night_min_mean`.
+#'
+#' @param r Rows ([pblh_ec_site_rows()]; uses `sc`, `nee_l2`, `fc` [umol m-2 s-1]); @param site_id Station.
+#' @param sources h sources; @param threshold zm/h threshold [-]; @param n_boot,seed Bootstrap.
+#' @param night_min_mean Nightly |mean NEE| floor [umol m-2 s-1]; @param night_min_rows Minimum rows of a night in the
+#'   cell; @param nee_min_abs |NEE| floor of statistic (i) [umol m-2 s-1].
+#' @return Tibble, one row per source x statistic x row set x class: `site_id`, `source`, `statistic`, `row_set`
+#'   (`ustar_passed` = USTAR >= VUT threshold, the rows of sections 2-3 and of F9; `all_night`), `zm_h_class` (`all`,
+#'   `zm_h_le_0.1`, `zm_h_gt_0.1`), `n_rows`, `n_nights` (rows and nights the statistic uses; for (i) those with
+#'   |NEE| > `nee_min_abs`), `value`, `lo90`, `hi90` [-, fraction; interval NA for (i)], `share_sc_neg` [-],
+#'   `sum_sc`, `sum_nee`, `sum_abs_sc`, `sum_abs_fc` [mmol m-2 over the cell's rows], `share_night_median` [-],
+#'   `n_nights_median`, `night_min_mean`, `night_min_rows` (NA except on `ratio_of_sums`), `nee_min_abs`.
 storage_share_table <- function(r, site_id, sources = c("era5_blh_center", "pblhmod_default"), threshold = 0.1,
-                                n_boot = 1000L, seed = 20261204L, night_min_mean = 1, night_min_rows = 4L) {
+                                n_boot = 1000L, seed = 20261204L, night_min_mean = 1, night_min_rows = 4L,
+                                nee_min_abs = 0.5) {
   base <- r$night %in% TRUE & r$sc_flag %in% 0 & is.finite(r$sc) & is.finite(r$nee_l2) & r$nee_data_flag %in% 0 &
-    is.finite(r$zm_m) & !is.na(r$night_id)
+    is.finite(r$fc) & is.finite(r$zm_m) & !is.na(r$night_id)
   sets <- list(ustar_passed = r$below_thr %in% FALSE, all_night = rep(TRUE, nrow(r)))
+  mmol <- 1800 / 1e3 # umol m-2 s-1 over a half-hour -> mmol m-2
   out <- list()
   for (s in sources) {
     h <- r[[paste0("h_", s)]]
@@ -30,25 +45,35 @@ storage_share_table <- function(r, site_id, sources = c("era5_blh_center", "pblh
       sel <- base & okh & sets[[rs]]
       if (cl != "all") sel <- sel & (above %in% (cl == "zm_h_gt_0.1"))
       i <- which(sel)
-      sc <- r$sc[i]; nee <- r$nee_l2[i]; nid <- r$night_id[i]
-      ros <- function(ix) {
-        d <- sum(nee[ix])
-        if (length(ix) && abs(d) > 0) sum(sc[ix]) / d else NA_real_
+      sc <- r$sc[i]; nee <- r$nee_l2[i]; fc <- r$fc[i]; nid <- r$night_id[i]
+      # (ii) and (iii) together: one bootstrap, nights resampled jointly
+      two <- function(ix) {
+        d <- sum(nee[ix]); a <- sum(abs(fc[ix])) + sum(abs(sc[ix]))
+        c(if (length(ix) && abs(d) > 0) sum(sc[ix]) / d else NA_real_,
+          if (length(ix) && a > 0) sum(abs(sc[ix])) / a else NA_real_)
       }
-      bt <- night_block_boot(nid, ros, n_boot, seed)
+      bt <- night_block_boot(nid, two, n_boot, seed)
       g <- split(seq_along(i), nid)
       nn <- vapply(g, length, integer(1))
       sn <- vapply(g, function(k) sum(nee[k]), numeric(1))
       ss <- vapply(g, function(k) sum(sc[k]), numeric(1))
       use <- nn >= night_min_rows & abs(sn / pmax(nn, 1)) >= night_min_mean
-      old <- abs(nee) > 0.5
-      out[[length(out) + 1]] <- dplyr::tibble(
-        site_id = site_id, source = s, row_set = rs, zm_h_class = cl, n_rows = length(i), n_nights = length(g),
-        sum_sc = sum(sc) * 1800 / 1e3, sum_nee = sum(nee) * 1800 / 1e3,
-        share = unname(bt$est), lo90 = unname(bt$lo), hi90 = unname(bt$hi),
-        share_night_median = if (any(use)) stats::median(ss[use] / sn[use]) else NA_real_, n_nights_median = sum(use),
-        night_min_mean = night_min_mean, night_min_rows = night_min_rows,
-        share_median_old = q_fin(sc[old] / nee[old], 0.5))
+      old <- abs(nee) > nee_min_abs
+      cell <- dplyr::tibble(site_id = site_id, source = s, statistic = storage_share_statistics(), row_set = rs,
+                            zm_h_class = cl)
+      out[[length(out) + 1]] <- dplyr::bind_cols(cell, dplyr::tibble(
+        n_rows = c(sum(old), length(i), length(i)),
+        n_nights = c(length(unique(nid[old])), length(g), length(g)),
+        value = c(q_fin(sc[old] / nee[old], 0.5), unname(bt$est)),
+        lo90 = c(NA_real_, unname(bt$lo)), hi90 = c(NA_real_, unname(bt$hi)),
+        share_sc_neg = if (length(i)) mean(sc < 0) else NA_real_,
+        sum_sc = sum(sc) * mmol, sum_nee = sum(nee) * mmol, sum_abs_sc = sum(abs(sc)) * mmol,
+        sum_abs_fc = sum(abs(fc)) * mmol,
+        share_night_median = c(NA_real_, if (any(use)) stats::median(ss[use] / sn[use]) else NA_real_, NA_real_),
+        n_nights_median = c(NA_integer_, sum(use), NA_integer_),
+        night_min_mean = c(NA_real_, night_min_mean, NA_real_), night_min_rows = c(NA_integer_, night_min_rows,
+                                                                                    NA_integer_),
+        nee_min_abs = nee_min_abs))
     }
   }
   dplyr::bind_rows(out)

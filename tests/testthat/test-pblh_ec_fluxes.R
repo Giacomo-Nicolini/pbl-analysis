@@ -222,29 +222,58 @@ test_that("A: permutation within blocks keeps the block climatology; hourly mean
 })
 
 night_set <- function() {
-  # 3 nights x 4 rows; SC and NEE in umol m-2 s-1
+  # 3 nights x 4 rows; SC, NEE and FC in umol m-2 s-1 (NEE = FC + SC)
+  sc <- c(1, 1, 0, 0, 2, 2, 2, 2, 0.5, 0.5, 0.5, 0.5)
+  nee <- c(4, 4, 4, 4, 0.1, 0.1, 0.1, 0.1, 5, 5, 5, 5)
   dplyr::tibble(night = TRUE, sc_flag = 0, nee_data_flag = 0, zm_m = 20, night_id = rep(1:3, each = 4),
-                below_thr = c(rep(FALSE, 8), rep(TRUE, 4)),
-                sc = c(1, 1, 0, 0, 2, 2, 2, 2, 0.5, 0.5, 0.5, 0.5),
-                nee_l2 = c(4, 4, 4, 4, 0.1, 0.1, 0.1, 0.1, 5, 5, 5, 5),
+                below_thr = c(rep(FALSE, 8), rep(TRUE, 4)), sc = sc, nee_l2 = nee, fc = nee - sc,
                 h_era5_blh_center = c(rep(100, 4), rep(400, 8)), h_pblhmod_default = 400)
 }
 
-test_that("B: storage share as a ratio of sums with a night-block interval", {
+test_that("B2: storage share, three statistics x two row sets on the same rows", {
   s <- storage_share_table(night_set(), "XX-Tst", n_boot = 200)
+  expect_equal(nrow(s), 2 * 3 * 2 * 3)                            # sources x statistics x row sets x classes
+  expect_setequal(unique(s$statistic), storage_share_statistics())
   e <- s[s$source == "era5_blh_center" & s$zm_h_class == "all", ]
   up <- e[e$row_set == "ustar_passed", ]
-  expect_equal(up$share, (2 + 8) / (16 + 0.4))                   # sum SC / sum NEE, nights 1-2
-  expect_equal(up$n_nights, 2L)
+  ros <- up[up$statistic == "ratio_of_sums", ]
+  expect_equal(ros$value, (2 + 8) / (16 + 0.4))                   # signed sum SC / sum NEE, nights 1-2
+  expect_equal(ros$n_nights, 2L)
+  abs_up <- up[up$statistic == "abs_share", ]
+  expect_equal(abs_up$value, (2 + 8) / ((3 + 3 + 4 + 4 + 4 * 1.9) + (2 + 8)))  # sum|SC| / (sum|FC| + sum|SC|)
+  expect_true(abs_up$lo90 <= abs_up$value && abs_up$value <= abs_up$hi90)
+  med <- up[up$statistic == "median_ratio", ]
+  expect_equal(med$value, 0.125)                                  # |NEE| > 0.5: night 1 only, SC / NEE .25 .25 0 0
+  expect_equal(c(med$n_rows, med$n_nights), c(4, 1))
+  expect_true(is.na(med$lo90) && is.na(med$hi90))
   an <- e[e$row_set == "all_night", ]
-  expect_equal(an$share, (2 + 8 + 2) / (16 + 0.4 + 20))
-  expect_true(an$lo90 <= an$share && an$share <= an$hi90)
-  expect_equal(an$n_nights_median, 2L)                           # night 2: |mean NEE| 0.1 < 1
-  expect_equal(an$share_night_median, stats::median(c(2 / 16, 2 / 20)))
+  expect_equal(an$value[an$statistic == "ratio_of_sums"], (2 + 8 + 2) / (16 + 0.4 + 20))
+  expect_equal(an$value[an$statistic == "abs_share"], 12 / (14 + 7.6 + 18 + 12))
+  ra <- an[an$statistic == "ratio_of_sums", ]
+  expect_true(ra$lo90 <= ra$value && ra$value <= ra$hi90)
+  expect_equal(ra$n_nights_median, 2L)                            # night 2: |mean NEE| 0.1 < 1
+  expect_equal(ra$share_night_median, stats::median(c(2 / 16, 2 / 20)))
+  expect_true(all(is.na(an$share_night_median[an$statistic != "ratio_of_sums"])))
   gt <- s[s$source == "era5_blh_center" & s$row_set == "all_night" & s$zm_h_class == "zm_h_gt_0.1", ]
-  expect_equal(gt$n_rows, 4L)                                    # zm/h = 0.2 on night 1 only
-  expect_equal(gt$share, 2 / 16)
-  expect_true(is.na(gt$lo90))                                    # one night: no interval
+  expect_true(all(gt$n_rows[gt$statistic != "median_ratio"] == 4L))  # zm/h = 0.2 on night 1 only
+  expect_equal(gt$value[gt$statistic == "ratio_of_sums"], 2 / 16)
+  expect_true(all(is.na(gt$lo90)))                                # one night: no interval
+  expect_true(all(s$value[s$statistic == "abs_share"] >= 0 & s$value[s$statistic == "abs_share"] <= 1,
+                  na.rm = TRUE))
+  # flushing rows (SC < 0): share per class; signed sums cancel, the absolute share does not
+  r <- night_set()
+  r$sc[1:2] <- -1
+  r$fc <- r$nee_l2 - r$sc
+  s2 <- storage_share_table(r, "XX-Tst", sources = "era5_blh_center", n_boot = 50)
+  g2 <- s2[s2$row_set == "ustar_passed" & s2$zm_h_class == "all", ]
+  expect_equal(unique(g2$share_sc_neg), 2 / 8)
+  expect_equal(g2$value[g2$statistic == "ratio_of_sums"], (-2 + 8) / 16.4)
+  expect_equal(g2$value[g2$statistic == "abs_share"], 10 / ((5 + 5 + 4 + 4 + 7.6) + 10))
+  # rows without FC are left out of every statistic
+  r3 <- night_set()
+  r3$fc[1] <- NA
+  s3 <- storage_share_table(r3, "XX-Tst", sources = "era5_blh_center", n_boot = 50)
+  expect_true(all(s3$n_rows[s3$row_set == "ustar_passed" & s3$zm_h_class == "all" & s3$statistic != "median_ratio"] == 7L))
 })
 
 test_that("C: NEE and FC on the same rows (profile rows only), and the storage difference", {

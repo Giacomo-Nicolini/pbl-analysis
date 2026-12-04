@@ -673,18 +673,23 @@ plot_paper_growth <- function(g, sites, meta, window = c(10, 16), panel_letters 
 
 #' F9 (b) rows: storage share of the night NEE within and above the surface layer
 #'
-#' @param x `18_storage_share.csv` (spec 18 amendment 1 B: ratio of sums Σ SC / Σ NEE on the u*-passed night rows,
-#'   90 % night-block bootstrap interval) or, interim, `18_storage_h.csv` (first run: median of the night ratios, no
-#'   interval).
+#' @param x `18_storage_share.csv` (spec 18 amendment 1 B2: three statistics x two row sets, 90 % night-block
+#'   bootstrap interval for `ratio_of_sums` and `abs_share`) or, interim, `18_storage_h.csv` (first run: median of the
+#'   night ratios, no interval).
 #' @param source PBLH source; @param sites Stations kept.
+#' @param statistic,row_set Statistic and row set of `18_storage_share.csv` (default `abs_share` on the u*-passed rows:
+#'   F9 b default of §B2, G 2026-12-04; `ratio_of_sums` for the supplement).
 #' @return Tibble: `site_id`, `cls` (`within`, `above`), `value`, `lo`, `hi` [-, fraction; `lo`, `hi` NA in the
-#'   interim table], `kind` (`ratio_of_sums` or `median_of_ratios`).
-paper_storage_share_rows <- function(x, source = "era5_blh_center", sites = NULL) {
+#'   interim table and for `median_ratio`], `kind` (the statistic, or `median_of_ratios` for the interim table).
+paper_storage_share_rows <- function(x, source = "era5_blh_center", sites = NULL, statistic = "abs_share",
+                                     row_set = "ustar_passed") {
   cls <- c(zm_h_le_0.1 = "within", zm_h_gt_0.1 = "above")
-  if ("share" %in% names(x)) {
-    x <- x[x$source == source & x$row_set == "ustar_passed" & x$zm_h_class %in% names(cls) & x$site_id != "network", ]
-    out <- dplyr::tibble(site_id = x$site_id, cls = unname(cls[x$zm_h_class]), value = x$share, lo = x$lo90,
-                         hi = x$hi90, kind = "ratio_of_sums")
+  if ("statistic" %in% names(x)) {
+    stopifnot(statistic %in% storage_share_statistics())
+    x <- x[x$source == source & x$statistic == statistic & x$row_set == row_set & x$zm_h_class %in% names(cls) &
+             x$site_id != "network", ]
+    out <- dplyr::tibble(site_id = x$site_id, cls = unname(cls[x$zm_h_class]), value = x$value, lo = x$lo90,
+                         hi = x$hi90, kind = statistic)
   } else {
     x <- x[x$part == "sc_share" & x$source == source & x$stratum %in% names(cls), ]
     out <- dplyr::tibble(site_id = x$site_id, cls = unname(cls[x$stratum]), value = x$value, lo = NA_real_,
@@ -783,10 +788,14 @@ plot_paper_flux_quality <- function(uc, b, nights, d, meta, highlight = c("CH-Da
                        direction = "wide")
   b$y <- paper_y(b$site_id, ord$b) + ifelse(b$cls == "above", 0.15, -0.15)
   b$cls <- factor(b$cls, levels = c("within", "above"))
-  xb <- if (nrow(b) && all(b$kind == "ratio_of_sums")) {
-    "Σ SC / Σ NEE at night [%] (u*-accepted rows, 90 % interval)"
+  kb <- if (nrow(b)) unique(b$kind) else "median_of_ratios"
+  xb <- if (length(kb) != 1) {
+    "Storage share at night [%]"
   } else {
-    "Median SC / NEE at night [%]"
+    switch(kb,
+           abs_share = "Σ |SC| / (Σ |FC| + Σ |SC|) at night [%]\n(u*-accepted rows, 90 % interval)",
+           ratio_of_sums = "Σ SC / Σ NEE at night [%] (u*-accepted rows, 90 % interval)",
+           "Median SC / NEE at night [%]")
   }
   pb <- ggplot2::ggplot(b, ggplot2::aes(100 * value, y)) +
     ggplot2::geom_vline(xintercept = 0, colour = ref, linewidth = 0.3) +

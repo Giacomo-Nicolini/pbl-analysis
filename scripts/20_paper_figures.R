@@ -223,8 +223,11 @@ draw("F9", {
   if (is.null(ss)) {
     ss <- tab("F9", "18_storage_h.csv")
     note("F9 (b): 18_storage_share.csv missing: INTERIM from the first-run 18_storage_h (median of the night ",
-         "SC / NEE ratios, no interval); the ratio of sums with 90 % night-block intervals comes with the spec-18 ",
-         "amendment-1 rerun (docs/local/cluster_commands_spec18a1.md).")
+         "SC / NEE ratios, no interval); the share sum|SC| / (sum|FC| + sum|SC|) with 90 % night-block intervals ",
+         "(spec 18 amendment 1 §B2) comes with the spec-18 amendment-1 rerun (docs/local/cluster_commands_spec18a1.md).")
+  } else {
+    note("F9 (b): abs_share = sum|SC| / (sum|FC| + sum|SC|), u*-accepted night rows (spec 18 amendment 1 §B2); ",
+         "the signed ratio_of_sums is a supplement statistic (18_storage_share.csv).")
   }
   same <- tab("F9", "18_nee_fc_same.csv", required = FALSE)
   if (is.null(same)) {
