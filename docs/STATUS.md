@@ -44,7 +44,8 @@ pp per unit; IT-Ren 722, 0.199, 0.571, 66 %, −29.9; BE-Bra 3564, 0.049, 0.121,
 the stations share x: exposure, not sensitivity). Fixed on the way: the F9 (b) interim path had broken with the §B2
 reader (the first-run `18_storage_h` also has a `statistic` column). Still interim: F9 (b, d) and FS11_4, until the
 spec-18 amendment-1 cluster tables are in `data/cluster_spec18a1/tables` (then rerun with that folder first in
-`--from-tables`).
+`--from-tables`). FS11_4 (G 2026-12-04): redrawn from `18_panofsky_v2_bins` when present (`plot_paper_panofsky_v2()`;
+branch `spec-20-fs11-4-panofsky-v2`), else the first-run figure, marked interim.
 
 **Spec 18 amendment 1 (branch `spec-18-amendment-1`, 2026-12-04): local test done (BE-Bra, FI-Hyy, FR-Gri, CH-Dav;
 `output/spec18a1/`), cluster run pending G's go** (`docs/local/cluster_commands_spec18a1.md`; ≈ 2 CPU-hours, ≈ 3 with

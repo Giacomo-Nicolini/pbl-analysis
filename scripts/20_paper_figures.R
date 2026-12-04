@@ -368,10 +368,27 @@ draw("FS11_3", {
   save("FS11_3", plot_paper_storage_h(tab("FS11_3", "18_storage_nights.csv"), meta), "FS11_3_storage_pblh", 180)
 })
 draw("FS11_4", {
-  note("FS11_4: drawn from the first-run 18_panofsky_bins (spec 18 amendment 1 adds 18_panofsky_v2_bins with the cluster rerun; figure 18_panofsky_v2 of 18b).")
-  save("FS11_4", plot_paper_panofsky(tab("FS11_4", "18_panofsky_bins.csv"), meta,
-                                     c("FR-Gri", "CH-Dav", "FI-Hyy", "BE-Bra", "DE-Tha", "IT-Ren")),
-       "FS11_4_panofsky", 90)
+  fs4_sites <- c("FR-Gri", "CH-Dav", "FI-Hyy", "BE-Bra", "DE-Tha", "IT-Ren")
+  v2 <- tab("FS11_4", "18_panofsky_v2_bins.csv", required = FALSE)
+  if (is.null(v2)) {
+    note("FS11_4: 18_panofsky_v2_bins.csv missing: INTERIM from the first-run 18_panofsky_bins (sigma_v / u* against ",
+         "-PBLH / L, u* on both sides); the dimensional test comes with the spec-18 amendment-1 rerun.")
+    save("FS11_4", plot_paper_panofsky(tab("FS11_4", "18_panofsky_bins.csv"), meta, fs4_sites), "FS11_4_panofsky", 90)
+  } else {
+    # spec 18 amendment 1 A: observed sigma_v^3 against the fitted a u*^3 + b w*^3 (variant main, own rows)
+    note("FS11_4: dimensional Panofsky test from 18_panofsky_v2_bins (variant main, own rows; decile medians).")
+    p2 <- tab("FS11_4", "18_panofsky_v2.csv", required = FALSE)
+    if (!is.null(p2)) {
+      z <- p2[p2$variant == "main" & p2$row_basis == "own" & p2$site_id %in% fs4_sites, ]
+      for (i in seq_len(nrow(z))) {
+        note("FS11_4 ", z$site_id[i], " ", z$source[i], ": a = ", sprintf("%.2f", z$a[i]), ", b = ",
+             sprintf("%.3f", z$b[i]), " (b_ref 0.2), partial R² = ", sprintf("%.3f", z$partial_r2[i]),
+             ", improvement over the null median ", sprintf("%+.3f", z$pr2_improvement[i]), ", null beaten ",
+             sprintf("%.2f", z$pr2_share_beaten[i]), ", n = ", z$n[i], ".")
+      }
+    }
+    save("FS11_4", plot_paper_panofsky_v2(v2, meta, fs4_sites), "FS11_4_panofsky", 90)
+  }
 })
 draw("FS11_5", {
   save("FS11_5", plot_paper_scf(tab("FS11_5", "18_scf_h.csv")), "FS11_5_scf", 190, width_mm = 130)
