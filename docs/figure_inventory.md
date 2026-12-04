@@ -335,7 +335,7 @@ removed), legends under each part; F7 square (`plot_paper_decision(square = TRUE
 | `FS11_1_sl_share` | `plot_paper_sl_share()` | `18_sl_share`, `18_variables` | `18_sl_share` |
 | `FS11_2_nee_residual` | `plot_paper_nee_residual()` | `18_nee_residual` | `18_nee_residual` |
 | `FS11_3_storage_pblh` | `plot_paper_storage_h()` | `18_storage_nights` (binned medians, IQR; no scatter) | `18_storage_h` |
-| `FS11_4_panofsky` | `plot_paper_panofsky()` | `18_panofsky_bins` | `18_panofsky` |
+| `FS11_4_panofsky` | `plot_paper_panofsky_v2()` (spec 18 amendment 1: observed σv³ against the fitted a u*³ + b w*³, decile medians, 1:1 line; fit numbers in the notes file); interim `plot_paper_panofsky()` | `18_panofsky_v2_bins` (variant main), `18_panofsky_v2` (notes); else `18_panofsky_bins` (first run, interim) | `18_panofsky`, `18_panofsky_v2` (a) |
 | `FS11_5_scf` | `plot_paper_scf()`, `paper_scf_bands()` (bands p25-p75 and p10-p90 of the station medians) | `18_scf_h` | `18s_scf_h` |
 | `TS4_1_footprint_differences` (`.csv`, `.md`) | `paper_table_s41()`, `paper_table_s41_md()` | `09_network_fp_target_area`, `09_network_fp_fetch` | none |
 

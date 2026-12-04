@@ -518,6 +518,17 @@ test_that("supplement figures on three stations", {
   pb <- dplyr::tibble(site_id = rep(ids, each = 4), source = "era5_blh_center", x_mid = rep(c(1, 3, 10, 30), 3),
                       n = 50, sv_ustar_median = 2)
   expect_paper_rules(plot_paper_panofsky(pb, meta3, ids))
+  # FS11_4 v2 (spec 18 amendment 1): variant main only, non-positive values dropped, one panel per station
+  v2 <- expand.grid(site_id = ids, variant = c("main", "all_hourly"), source = c("era5_blh_center", "pblhmod_clim"),
+                    bin = 1:10, stringsAsFactors = FALSE)
+  v2$n <- 100
+  v2$fitted_median <- 0.05 * v2$bin
+  v2$observed_median <- ifelse(v2$bin == 1 & v2$site_id == "AA-Aaa", 0, 0.05 * v2$bin * 1.1)
+  p2 <- plot_paper_panofsky_v2(v2, meta3, ids)
+  expect_paper_rules(p2)
+  ld <- ggplot2::layer_data(paper_plots(p2)[[1]], 3)
+  expect_equal(nrow(ld), 3 * 2 * 10 - 2)                         # main only; the zero observed medians (both sources) dropped
+  expect_equal(length(unique(ld$PANEL)), 3)
   scf <- expand.grid(site_id = c(paste0("S", 1:6), "network"), x_var = c("zm_h", "neg_h_L"), bin = c("b1", "b2"),
                      scf_var = c("H_SCF_STAT", "LE_SCF_STAT"), stringsAsFactors = FALSE)
   scf$source <- "era5_blh_center"

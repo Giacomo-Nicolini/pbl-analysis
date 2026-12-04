@@ -549,6 +549,41 @@ plot_paper_panofsky <- function(bins, meta, sites, min_n = 20) {
   with_igbp_legend(p, m$igbp)
 }
 
+#' FS11_4 (spec 18 amendment 1): binned observed σv³ against the fitted a u*³ + b w*³ per source, 1:1 line
+#'
+#' The dimensional Panofsky test (Panofsky et al. 1977 Eq. 6 with u* only on the right; Hicks 1978): per station and
+#' PBLH source, the medians of the observed σv³ in deciles of the fitted value (variant `main`, the source's own rows;
+#' `18_panofsky_v2_bins`). Replaces the first-run σv / u* form ([plot_paper_panofsky()]).
+#'
+#' @param bins `18_panofsky_v2_bins.csv` (`site_id`, `variant`, `source`, `bin`, `n`, `fitted_median`,
+#'   `observed_median` [m3 s-3]); @param meta Station metadata; @param sites Stations shown.
+#' @return patchwork.
+plot_paper_panofsky_v2 <- function(bins, meta, sites) {
+  src <- c("era5_blh_center", "pblhmod_default", "pblhmod_clim")
+  x <- bins[bins$site_id %in% sites & bins$variant == "main" & bins$source %in% src &
+              is.finite(bins$fitted_median) & is.finite(bins$observed_median) & bins$fitted_median > 0 &
+              bins$observed_median > 0, ]
+  m <- meta[meta$site_id %in% x$site_id, ]
+  sites <- paper_site_order(m$site_id, m$igbp)
+  x$site <- factor(x$site_id, levels = sites)
+  s <- intersect(src, unique(x$source))
+  x$source <- factor(x$source, levels = s)
+  sl <- paper_site_labels(sites, m$igbp[match(sites, m$site_id)]) # no letters on station panels (amendment 1)
+  br <- 10^(-3:2)
+  bl <- c("0.001", "0.01", "0.1", "1", "10", "100")
+  p <- ggplot2::ggplot(x, ggplot2::aes(fitted_median, observed_median, colour = source, shape = source)) +
+    ggplot2::geom_abline(slope = 1, intercept = 0, colour = style_of("paper_ref", "colour", "element"),
+                         linetype = "dashed", linewidth = 0.3) +
+    ggplot2::geom_line(linewidth = 0.4) + ggplot2::geom_point(size = 0.9, stroke = 0.5) +
+    ggplot2::scale_colour_manual(values = paper_src(s), labels = paper_src(s, "label"), name = NULL) +
+    ggplot2::scale_shape_manual(values = paper_src(s, "shape"), labels = paper_src(s, "label"), name = NULL) +
+    ggplot2::scale_x_log10(breaks = br, labels = bl) + ggplot2::scale_y_log10(breaks = br, labels = bl) +
+    ggplot2::facet_wrap(~site, ncol = 6, labeller = ggplot2::as_labeller(stats::setNames(sl, sites))) +
+    ggplot2::labs(x = "Fitted a u*³ + b w*³ [m3 s-3] (decile medians)", y = "Observed σv³ [m3 s-3] (median)") +
+    theme_paper() + paper_strip_markdown() + ggplot2::theme(aspect.ratio = 1)
+  with_igbp_legend(p, m$igbp)
+}
+
 #' FS11_5 bands: spread of the station medians per bin
 #'
 #' @param scf `18_scf_h.csv` (one source); @param min_n Smallest rows of a station bin [-]; @param min_sites Smallest
