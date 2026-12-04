@@ -1,6 +1,6 @@
 # Project status (handover note)
 
-Last update: 2026-12-03. Read this first in a new session, then `docs/project_plan.md` and `CLAUDE.md`.
+Last update: 2026-12-04. Read this first in a new session, then `docs/project_plan.md` and `CLAUDE.md`.
 
 ## Analysis on stand-by from 2026-11-19 (reopened 2026-11-25 for specs 19 and 17, 2026-11-27 for spec 18, G)
 
@@ -20,6 +20,25 @@ not drawn); F5 (b) shows ERA5 − PBLHmod (needs `19a --rows-out`); FS6_1 uses t
 `20b`). GAM dropped (phase 4, G). Open for the figures: FS11_4 drawn before the spec-18 Panofsky rework (not on any
 branch yet); FR-Hes marked ‡ in F9 / FS11_2 (canopy-height check open); IGBP and pair colours are placeholders.
 F3: no spec-15 exception is lost or gained when day and night are joined (CH-Dav, IT-Ren, DE-Tha stay).
+
+**Spec 18 amendment 1 (branch `spec-18-amendment-1`, 2026-12-04): local test done (BE-Bra, FI-Hyy, FR-Gri, CH-Dav;
+`output/spec18a1/`), cluster run pending G's go** (`docs/local/cluster_commands_spec18a1.md`; ≈ 2 CPU-hours, ≈ 3 with
+a factor 1.5; the permutation null ≈ 0.4–0.6 of them). Local results:
+- A (dimensional Panofsky, main variant, common model rows): ERA5 first at 4 / 4 on the improvement over its null
+  (+0.05 to +0.06 partial R² at BE-Bra, FI-Hyy, FR-Gri, beats 100 % of the null); PBLHmod and PBLHmod-clim beat
+  their null at BE-Bra and FI-Hyy (+0.02) but not at FR-Gri (+0.006, 90 %); at CH-Dav no source explains σv (partial
+  R² < 0.01, nothing beats 95 % of its null). With the measured MLH: Cloudnet first at FI-Hyy (+0.067, n = 627), SIRTA
+  second after ERA5 at FR-Gri (+0.042 vs +0.057; SIRTA 23 km away), MeteoSwiss first at CH-Dav but below the null's
+  95 % (0.76). b = 0.01–0.18, mostly below 0.5 k = 0.2 (in the interval only at FI-Hyy with the measured rows).
+- B storage share Σ SC / Σ NEE, ERA5, u*-passed night rows: BE-Bra 0.044 [0.037, 0.052] (above the SL 0.105, within
+  0.031), CH-Dav 0.028 [0.017, 0.039], FI-Hyy 0.016 [0.010, 0.021]; the first run's median of ratios was 2–3 × higher
+  (0.08, 0.14, 0.03).
+- C same rows: BE-Bra NEE +0.107 [0.015, 0.198], FC +0.082 [−0.006, 0.166], storage part +0.025 [−0.082, 0.136];
+  CH-Dav NEE +0.117 [−0.074, 0.285], FC +0.191 [0.018, 0.334], storage part −0.073; FI-Hyy no valid cell (14 rows above
+  the SL).
+- D residual origin / fixed zm: BE-Bra unchanged with zm from the median hc (+0.090 → +0.091; hc 12.6–13.3 m).
+  FR-Hes needs the cluster (no FR-Hes data on the PC); its hc series is 16.4 (2022-05) → 20.6 (2024-02) → 14.3 m
+  (2025-02), so zm 19.8 → 17.0 → 21.2 m against 19.5 m from the median hc.
 
 **Spec 18 (PBLH source and EC fluxes; branch `spec-18-pblh-ec-fluxes`, 2026-11-27): local test done, cluster run
 pending G's go** (runbook `docs/local/cluster_commands_spec18.md`, starts with a `renv::restore()` job for ggrepel;

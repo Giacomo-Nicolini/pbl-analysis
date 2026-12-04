@@ -4,12 +4,14 @@
 #   Reads per site the L2 FLUXES and FLUXNET HH files, the ONEFlux BIF (VUT u* thresholds), the standard files
 #   era5_blh_center, pblhmod_default, pblhmod_clim and the primary measured source (config/measured_sites.csv).
 #   Writes <output_dir>/tables/18_<part>_<site>.csv (`#` header) for part in variables, sl_share, ustar_cross,
-#   nee_residual, storage_h, storage_nights, panofsky, panofsky_bins, scf_h. A part whose variables are missing is
-#   skipped (empty table; reason in 18_variables part_<k>). Restartable: a site whose nine tables exist is skipped
-#   unless --force.
+#   nee_residual, storage_h, storage_nights, panofsky, panofsky_bins, scf_h and (spec 18 amendment 1) panofsky_v2,
+#   panofsky_v2_bins (A), storage_share (B), nee_fc_same (C), residual_origin, nee_residual_zmfixed (D). A part whose
+#   variables are missing is skipped (empty table; reason in 18_variables part_<k>). Restartable: a site whose 15
+#   tables exist is skipped unless --force.
 #
 # Usage: Rscript scripts/18a_pblh_ec_site.R [--sites=A,B | --sites-file=config/run_sites.txt | --site-index=N]
-#          [--out=DIR] [--n-boot=1000] [--force]
+#          [--out=DIR] [--n-boot=1000] [--n-perm=200] [--force]
+#   --n-perm: permutations of the Panofsky null (amendment 1, A).
 #   --site-index=N: the N-th site of --sites-file (SLURM array task).
 #   Profile: env var R_CONFIG_ACTIVE (default | cluster).
 
@@ -20,11 +22,12 @@ opt <- function(k, def = NULL) {
   v <- sub(paste0("^--", k, "="), "", grep(paste0("^--", k, "="), args, value = TRUE))
   if (length(v)) v else def
 }
-known <- c("--sites", "--sites-file", "--site-index", "--out", "--n-boot", "--force")
+known <- c("--sites", "--sites-file", "--site-index", "--out", "--n-boot", "--n-perm", "--force")
 bad <- setdiff(sub("=.*$", "", grep("^--", args, value = TRUE)), known)
 if (length(bad)) cli::cli_abort("Unknown argument{?s}: {.val {bad}}.")
 force <- "--force" %in% args
 n_boot <- as.integer(opt("n-boot", "1000"))
+n_perm <- as.integer(opt("n-perm", "200"))
 
 cfg <- get_cfg()
 out_dir <- opt("out", file.path(resolve_path(cfg$output_dir, must_exist = FALSE), "tables"))
@@ -46,7 +49,8 @@ ref <- tryCatch(read_reference_years(resolve_path(cfg$reference_years_file)), er
 ms <- read_measured_sites(resolve_path(cfg$measured_sites_file))
 hd <- pec_table_headers()
 parts <- c("variables", "sl_share", "ustar_cross", "nee_residual", "storage_h", "storage_nights", "panofsky",
-           "panofsky_bins", "scf_h")
+           "panofsky_bins", "scf_h", "panofsky_v2", "panofsky_v2_bins", "storage_share", "nee_fc_same",
+           "residual_origin", "nee_residual_zmfixed")
 path_of <- function(p, s) file.path(out_dir, paste0("18_", p, "_", s, ".csv"))
 
 for (s in ids) {
@@ -93,6 +97,24 @@ for (s in ids) {
   res$panofsky_bins <- pan$bins
   res$scf_h <- run_part("6", list(SCF = any(vapply(c("h_scf", "le_scf", "fc_scf", "tau_scf"), has, logical(1)))),
                         function() scf_h_table(r, s))
+  # spec 18 amendment 1
+  pan2 <- run_part("A", list(V_SIGMA = has("v_sigma"), USTAR = has("ustar"), MO_LENGTH = has("L"), H = has("heat_flux"),
+                             TA_F = has("ta_f_k"), PA_F = has("pa_f_pa")),
+                   function() panofsky_v2_table(r, s, x$meas_src, n_boot = n_boot, n_perm = n_perm))
+  res$panofsky_v2 <- pan2$stats
+  res$panofsky_v2_bins <- pan2$bins
+  res$storage_share <- run_part("B", list(storage_profile = isTRUE(v$storage)),
+                                function() storage_share_table(r, s, n_boot = n_boot))
+  res$nee_fc_same <- run_part("C", list(storage_profile = isTRUE(v$storage), ustar_threshold = has("ustar_thr"),
+                                        NEE_VUT_REF = has("nee_vut"), RECO_NT_VUT_REF = has("reco_nt")),
+                              function() nee_fc_same_rows_table(r, s, n_boot = n_boot))
+  res$residual_origin <- run_part("D", list(ustar_threshold = has("ustar_thr"), NEE_VUT_REF = has("nee_vut"),
+                                            RECO_NT_VUT_REF = has("reco_nt")),
+                                  function() residual_origin_table(r, s))
+  res$nee_residual_zmfixed <- run_part("D2", list(ustar_threshold = has("ustar_thr"), NEE_VUT_REF = has("nee_vut"),
+                                                  RECO_NT_VUT_REF = has("reco_nt"), TA_F = has("ta_f_k"),
+                                                  canopy_height = has("canopy_height_m")),
+                                       function() nee_residual_zmfixed(r, s, n_boot = n_boot))
   v$sec_total <- round(as.numeric(difftime(Sys.time(), t0, units = "secs")), 1)
   for (p in setdiff(parts, "variables")) {
     write_csv_header(if (is.null(res[[p]])) dplyr::tibble(site_id = character()) else res[[p]], path_of(p, s), hd[[p]])

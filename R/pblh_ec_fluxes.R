@@ -9,7 +9,7 @@
 # PBLHmod "zm/h > 0.1" is close to "low u*". ERA5 is the main source of sections 1-3.
 #
 # Panofsky et al. (1977, Boundary-Layer Meteorol. 11, 355-361): sigma_v / u* = (12 - 0.5 h / L)^(1/3) in the
-# unstable surface layer. Not in docs/references/*.bib (checked 2026-11-27): to be added by G after checking.
+# unstable surface layer (Panofsky1977; added to docs/references/pblh_literature_2026-10.bib on 2026-12-04, with Hicks1978).
 
 pec_sources <- function() c("era5_blh_center", "pblhmod_default", "pblhmod_clim")
 
@@ -39,6 +39,14 @@ night_groups <- function(t_start, night, lon) {
   id <- as.integer(floor(solar / 86400))
   id[!(night %in% TRUE)] <- NA_integer_
   id
+}
+
+#' Local solar day of each half-hour (midnight to midnight, local solar time)
+#'
+#' @param t_start Half-hour starts [POSIXct UTC]; @param lon Station longitude [deg E].
+#' @return Integer day id (days since 1970-01-01 of the local solar date of the half-hour mid).
+solar_day_id <- function(t_start, lon) {
+  as.integer(floor((as.numeric(t_start) + 900 + lon / 15 * 3600) / 86400))
 }
 
 #' u* bin of spec 18 (u* / u*_thr)
@@ -124,10 +132,10 @@ measured_on_halfhours <- function(meas, t_start) {
 #'   ([read_sites()], [read_sites_timevarying()], [read_exclusions()]); @param ref_years Reference years
 #'   ([read_reference_years()], may be `NULL`); @param ms Measured pairings ([read_measured_sites()], may be `NULL`).
 #' @return List: `rows` (tibble per half-hour: `timestamp_start_utc`, `year_local`, `ref_year` [logical], `season`,
-#'   `night` [logical, SW_IN_POT = 0], `night_id`, `zm_m` [m, EC height - 2/3 hc], `ec_height_m`, `zl` (zm/L class),
+#'   `night` [logical, SW_IN_POT = 0], `night_id`, `day_id` (local solar date), `zm_m` [m, EC height - 2/3 hc], `ec_height_m`, `zl` (zm/L class),
 #'   `L` [m], `ustar` [m s-1, L2], `ustar_fn` [m s-1, FLUXNET], `ustar_thr` [m s-1], `below_thr` [logical],
 #'   `ustar_ratio` [-], `nee_qc`, `nee_vut`, `reco_nt`, `fc`, `nee_l2`, `nee_data_flag`, `sc`, `sc_flag`
-#'   [umol m-2 s-1 / -], `ta_f_k` [K], `v_sigma`, `ws` [m s-1], `*_scf` [-], `h_<source>` [m], `h_meas` [m],
+#'   [umol m-2 s-1 / -], `heat_flux` [W m-2, L2 H], `ta_f_k` [K], `pa_f_pa` [Pa], `v_sigma`, `ws` [m s-1], `*_scf` [-], `h_<source>` [m], `h_meas` [m],
 #'   `meas_kind`), `vars` (one-row availability table), `meas_src` (measured source id or `NA`), `meas_type`
 #'   (`aerosol`, `turbulence` or `NA`).
 pblh_ec_site_rows <- function(site_id, cfg, sites, sites_tv, exclusions, ref_years = NULL, ms = NULL) {
@@ -137,9 +145,9 @@ pblh_ec_site_rows <- function(site_id, cfg, sites, sites_tv, exclusions, ref_yea
   files <- find_icos_files(site_id, cfg)
   if (is.null(files$fluxes) || is.null(files$fluxnet)) cli::cli_abort("{site_id}: FLUXES or FLUXNET HH file missing.")
   tc <- c("TIMESTAMP_START", "TIMESTAMP_END")
-  want_fx <- c("USTAR", "MO_LENGTH", "WS", "V_SIGMA", "W_SIGMA", "FC", "NEE", "SC", "SC_FLAG", "NEE_DATA_FLAG",
+  want_fx <- c("H", "USTAR", "MO_LENGTH", "WS", "V_SIGMA", "W_SIGMA", "FC", "NEE", "SC", "SC_FLAG", "NEE_DATA_FLAG",
                "FC_SSITC_TEST", "H_SCF_STAT", "LE_SCF_STAT", "FC_SCF_STAT", "TAU_SCF_STAT")
-  want_fn <- c("NEE_VUT_REF", "NEE_VUT_REF_QC", "RECO_NT_VUT_REF", "TA_F", "SW_IN_POT", "NIGHT", "USTAR")
+  want_fn <- c("NEE_VUT_REF", "NEE_VUT_REF_QC", "RECO_NT_VUT_REF", "TA_F", "PA_F", "SW_IN_POT", "NIGHT", "USTAR")
   hfx <- icos_zip_header(files$fluxes)
   hfn <- icos_zip_header(files$fluxnet)
   fx <- read_icos_csv(files$fluxes, c(tc, intersect(want_fx, hfx)), off, label = "FLUXES")
@@ -153,20 +161,22 @@ pblh_ec_site_rows <- function(site_id, cfg, sites, sites_tv, exclusions, ref_yea
     year_local = as.integer(substr(fx$TIMESTAMP_START, 1, 4)),
     ec_height_m = hs$zm_m, canopy_height_m = hs$canopy_height_m,
     zm_m = hs$zm_m - 2 / 3 * hs$canopy_height_m,
-    L = col(fx, "MO_LENGTH"), ustar = col(fx, "USTAR"), ws = col(fx, "WS"), v_sigma = col(fx, "V_SIGMA"),
+    heat_flux = col(fx, "H"), L = col(fx, "MO_LENGTH"), ustar = col(fx, "USTAR"), ws = col(fx, "WS"),
+    v_sigma = col(fx, "V_SIGMA"),
     fc = col(fx, "FC"), nee_l2 = col(fx, "NEE"), sc = col(fx, "SC"), sc_flag = col(fx, "SC_FLAG"),
     nee_data_flag = col(fx, "NEE_DATA_FLAG"), fc_ssitc = col(fx, "FC_SSITC_TEST"),
     h_scf = col(fx, "H_SCF_STAT"), le_scf = col(fx, "LE_SCF_STAT"), fc_scf = col(fx, "FC_SCF_STAT"),
     tau_scf = col(fx, "TAU_SCF_STAT"),
     nee_vut = col(fn, "NEE_VUT_REF")[m], nee_qc = col(fn, "NEE_VUT_REF_QC")[m], reco_nt = col(fn, "RECO_NT_VUT_REF")[m],
-    ta_f_k = col(fn, "TA_F_K")[m], sw_in_pot = col(fn, "SW_IN_POT")[m], ustar_fn = col(fn, "USTAR")[m]
+    ta_f_k = col(fn, "TA_F_K")[m], pa_f_pa = col(fn, "PA_F_PA")[m], sw_in_pot = col(fn, "SW_IN_POT")[m],
+    ustar_fn = col(fn, "USTAR")[m]
   )
   # year_local of added grid rows (no TIMESTAMP_START): from the UTC time + offset
   na_y <- is.na(r$year_local)
   r$year_local[na_y] <- as.integer(format(t[na_y] + off * 3600, "%Y", tz = "UTC"))
   vars <- dplyr::tibble(site_id = site_id)
   for (k in want_fx) vars[[paste0("n_", k)]] <- if (k %in% hfx) sum(!is.na(fx[[k]])) else NA_integer_
-  for (k in want_fn) vars[[paste0("n_fn_", k)]] <- if (k %in% hfn) sum(!is.na(col(fn, if (k == "TA_F") "TA_F_K" else k))) else NA_integer_
+  for (k in want_fn) vars[[paste0("n_fn_", k)]] <- if (k %in% hfn) sum(!is.na(col(fn, switch(k, TA_F = "TA_F_K", PA_F = "PA_F_PA", k)))) else NA_integer_
   vars <- dplyr::bind_cols(vars, storage_profile_info(hfx, dplyr::tibble(FC = r$fc, NEE = r$nee_l2, SC = r$sc,
                                                                           SC_FLAG = r$sc_flag)))
   # exclusions
@@ -219,6 +229,7 @@ pblh_ec_site_rows <- function(site_id, cfg, sites, sites_tv, exclusions, ref_yea
   r$night <- r$sw_in_pot %in% 0
   r$night[is.na(r$sw_in_pot)] <- NA
   r$night_id <- night_groups(r$timestamp_start_utc, r$night, meta$lon)
+  r$day_id <- solar_day_id(r$timestamp_start_utc, meta$lon)
   r$season <- as.character(season_of(r$timestamp_start_utc))
   r$zl <- zl_class(r$zm_m, r$L)
   ry <- if (!is.null(ref_years)) ref_years$year[ref_years$site_id == site_id] else integer()
@@ -352,6 +363,29 @@ night_block_boot <- function(night_id, stat, n_boot = 1000L, seed = 20261127L, p
   list(est = est, lo = apply(reps, 2, qq, probs[1]), hi = apply(reps, 2, qq, probs[2]), reps = reps)
 }
 
+#' Section 3 statistic: cell differences of the median residual above vs within the surface layer, and pooled values
+#'
+#' @param v Residual per row [umol m-2 s-1 or -]; @param cell_of Cell index per row (into `cells_ub`).
+#' @param above Row above the surface layer [logical]; @param ix Row index (bootstrap draw; repeats allowed).
+#' @param cells_ub u* bin of each cell; @param min_n Minimum rows per side for a valid cell.
+#' @return Numeric: one difference per cell (median above - median below, `NA` if a side has fewer than `min_n`
+#'   rows), then the pooled values per u* bin (`1-1.5`, `1.5-2`, `>2`) and over all cells (mean of the valid cell
+#'   differences weighted by the smaller side's n).
+residual_cell_diffs <- function(v, cell_of, above, ix, cells_ub, min_n) {
+  ix <- ix[is.finite(v[ix])]
+  ca <- cell_of[ix]; ab <- above[ix]; vv <- v[ix]
+  nc <- length(cells_ub)
+  dif <- na <- nb <- rep(NA_real_, nc)
+  for (k in seq_len(nc)) {
+    a <- vv[ca == k & ab]; b <- vv[ca == k & !ab]
+    na[k] <- length(a); nb[k] <- length(b)
+    if (length(a) >= min_n && length(b) >= min_n) dif[k] <- stats::median(a) - stats::median(b)
+  }
+  w <- pmin(na, nb)
+  pool <- function(sel) { ok <- sel & is.finite(dif); if (any(ok)) sum(dif[ok] * w[ok]) / sum(w[ok]) else NA_real_ }
+  c(dif, vapply(c("1-1.5", "1.5-2", ">2"), function(u) pool(cells_ub == u), numeric(1)), pool(rep(TRUE, nc)))
+}
+
 #' Section 3: accepted night-time NEE (or FC) residual above vs within the surface layer
 #'
 #' Rows: night, u* passed (USTAR >= VUT threshold), measured (`NEE_VUT_REF_QC == 0`), with `RECO_NT_VUT_REF` and
@@ -391,19 +425,7 @@ nee_residual_table <- function(r, site_id, sources = c("era5_blh_center", "pblhm
       cell_of <- match(paste(d$ub, d$tt), paste(cells$ub, cells$tt))
       for (meas in c("abs", "rel")) {
         v <- if (meas == "abs") d$res else d$rel
-        stat_fun <- function(ix) {
-          ix <- ix[is.finite(v[ix])]
-          ca <- cell_of[ix]; ab <- d$above[ix]; vv <- v[ix]
-          dif <- na <- nb <- rep(NA_real_, nrow(cells))
-          for (k in seq_len(nrow(cells))) {
-            a <- vv[ca == k & ab]; b <- vv[ca == k & !ab]
-            na[k] <- length(a); nb[k] <- length(b)
-            if (length(a) >= min_n && length(b) >= min_n) dif[k] <- stats::median(a) - stats::median(b)
-          }
-          w <- pmin(na, nb)
-          pool <- function(sel) { ok <- sel & is.finite(dif); if (any(ok)) sum(dif[ok] * w[ok]) / sum(w[ok]) else NA_real_ }
-          c(dif, vapply(c("1-1.5", "1.5-2", ">2"), function(u) pool(cells$ub == u), numeric(1)), pool(rep(TRUE, nrow(cells))))
-        }
+        stat_fun <- function(ix) residual_cell_diffs(v, cell_of, d$above, ix, cells$ub, min_n)
         bt <- night_block_boot(d$night, stat_fun, n_boot, seed)
         lab <- dplyr::bind_rows(
           dplyr::tibble(stratum = "cell", ustar_bin = cells$ub, ta_tercile = cells$tt),
@@ -638,6 +660,20 @@ pec_table_headers <- function() {
                  "rank (1 = best, by median_abs_dev) on common rows: common_models = three model sources; common_with_measured = plus the measured source (exact values).", rows, circ),
     panofsky_bins = c("Spec 18 section 5: binned median sigma_v / u* against -h/L per source (rows as 18_panofsky, own rows); x_mid = median -h/L in the bin."),
     scf_h = c("Spec 18 section 6 (descriptive): total spectral correction factors (EddyPro *_SCF_STAT) against zm/h and -h/L, unstable rows (zm/L < -0.1); binned medians.",
-              "The low-frequency part of these factors is analytic and contains no h: any relation reflects their shared dependence on wind speed, zm and L, not a measured loss.", rows)
+              "The low-frequency part of these factors is analytic and contains no h: any relation reflects their shared dependence on wind speed, zm and L, not a measured loss.", rows),
+    panofsky_v2 = c("Spec 18 amendment 1 A: Panofsky et al. (1977) Eq. 6 with w*^3 = (g/T)(H/rho cp) h (their Eq. 2) gives sigma_v^3 = 12 u*^3 + 0.5 k w*^3: fitted per site x source as sigma_v^3 = a u*^3 + b w*^3 (least squares, no intercept; u* only on the right, Hicks 1978). b_ref = 0.5 k = 0.2.",
+                    "Rows: day (SW_IN_POT > 0), 0.05 <= -zm/L <= 2, V_SIGMA, USTAR, H > 0 (L2), TA_F, PA_F valid, zm/h < 0.1 for the source; rho = PA_F / (R_d TA_F), T = TA_F, H = L2 sensible heat flux (not the virtual heat flux).",
+                    "a, b, partial_r2 (of the w*^3 term: 1 - SSE / SSE(u*^3 only)) with 90 % day-block bootstrap intervals (local solar days resampled); *_rob = Huber fit (sensitivity). lr_score = the first run's median |ln(obs/pred) - median| (lower = better).",
+                    "Null: h shuffled n_perm times within year-month x UTC-hour blocks among the fitted rows (row set kept); pr2_improvement = partial_r2 - null median; lr_improvement = null median - lr_score; *_share_beaten = share of the null the score beats. rank_improvement within variant x row_basis (1 = largest pr2_improvement); rank_raw by partial_r2.",
+                    "variant main = models half-hourly, measured MLH hourly mean; all_hourly = every source hourly mean (UTC clock hours); meas_halfhour = measured half-hourly (first run). row_basis as 18_panofsky.", rows),
+    panofsky_v2_bins = c("Spec 18 amendment 1 A: sigma_v^3 binned by the fitted a u*^3 + b w*^3 (deciles of the fitted value), variant main, own rows: median fitted and observed [m3 s-3]."),
+    storage_share = c("Spec 18 amendment 1 B: share of night NEE that is storage = sum(SC) / sum(NEE) (ratio of sums) per row set x zm/h class; L2 NEE with NEE_DATA_FLAG 0, profile SC (SC_FLAG 0), night = SW_IN_POT = 0.",
+                      "row_set ustar_passed = USTAR (FLUXNET) >= ONEFlux VUT threshold of the local year (sections 2-3, F9); all_night = u*-filtered included. lo90, hi90 = night-block bootstrap (whole nights, 1000 replicates). sum_sc, sum_nee [mmol m-2].",
+                      "share_night_median = median over nights of the nightly sum(SC) / sum(NEE), nights with >= night_min_rows rows in the cell and |mean NEE| >= night_min_mean [umol m-2 s-1]; share_median_old = the first run's median SC / NEE (|NEE| > 0.5) on the same rows.", rows, circ),
+    nee_fc_same = c("Spec 18 amendment 1 C: residual test (as 18_nee_residual, absolute) for NEE_VUT_REF and FC (L2) on the same rows: night, u*-passed, NEE_VUT_REF_QC = 0, profile SC (SC_FLAG 0), RECO_NT and TA_F valid; TA_F terciles of these rows.",
+                    "NEE_minus_FC = NEE difference - FC difference (the storage part); lo90, hi90 from one night-block bootstrap shared by NEE, FC and the difference (nights resampled jointly).", rows, circ),
+    residual_origin = c("Spec 18 amendment 1 D: rows of the NEE residual test (night, u*-passed, NEE_VUT_REF_QC = 0, ERA5 h): counts above (zm/h > 0.1) and within the surface layer and median NEE_VUT_REF - RECO_NT [umol m-2 s-1] by season and local year.",
+                        "kind height: canopy height and zm = EC height - 2/3 hc per local year over all rows (config/sites_timevarying.csv, point measurements interpolated linearly).", rows),
+    nee_residual_zmfixed = c("Spec 18 amendment 1 D: NEE residual test (as 18_nee_residual, ERA5, absolute) with zm = EC height - 2/3 median canopy height over the rows (zm_fixed_m, hc_median_m).", rows)
   )
 }

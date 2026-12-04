@@ -181,3 +181,100 @@ test_that("collection: network medians, stable-night flags and Panofsky ranks", 
   expect_equal(rk$n_first, c(1L, 1L))
   expect_equal(rk$share_first, c(0.5, 0.5))
 })
+
+# --- Spec 18 amendment 1 ------------------------------------------------------------------------------------------
+
+test_that("A: the dimensional form sigma_v^3 = 12 u*^3 + 0.5 k w*^3 equals the Panofsky ratio form on hand values", {
+  cst <- pblh_constants()
+  H <- 150; ta <- 293.15; pa <- 98000; h <- 1200; u <- 0.35
+  rho <- pa / (cst$r_d * ta)
+  L <- -u^3 * ta / (cst$k * cst$g * H / (rho * cst$cp))            # Obukhov length from the same H, T, rho
+  sv_ratio <- u * panofsky_sv_ustar(h, L)                          # (12 - 0.5 h / L)^(1/3) u*
+  w3 <- convective_velocity_cubed(H, h, ta, pa)
+  sv_dim <- (12 * u^3 + panofsky_b_reference() * w3)^(1 / 3)
+  expect_equal(sv_dim, sv_ratio, tolerance = 1e-12)
+  expect_equal(panofsky_b_reference(), 0.2)
+  expect_equal(w3, cst$g / ta * H / (rho * cst$cp) * h)
+})
+
+test_that("A: the no-intercept fit recovers a and b; partial R^2 is 0 without a w*^3 signal", {
+  set.seed(1)
+  u3 <- stats::runif(500, 0.001, 0.1); w3 <- stats::runif(500, 0.01, 2)
+  f <- panofsky_fit(12 * u3 + 0.2 * w3, u3, w3)
+  expect_equal(unname(f[1:2]), c(12, 0.2), tolerance = 1e-10)
+  expect_equal(unname(f[3]), 1)
+  y <- 12 * u3 * exp(stats::rnorm(500, 0, 0.1))
+  expect_lt(panofsky_fit(y, u3, w3)[3], 0.02)
+  y2 <- 12 * u3 + 0.2 * w3; y2[1:5] <- y2[1:5] * 50                # outliers
+  expect_lt(abs(panofsky_fit(y2, u3, w3, robust = TRUE)[2] - 0.2), abs(panofsky_fit(y2, u3, w3)[2] - 0.2))
+  expect_true(all(is.na(panofsky_fit(1:5, 1:5, 1:5))))
+})
+
+test_that("A: permutation within blocks keeps the block climatology; hourly mean per clock hour", {
+  set.seed(2)
+  x <- stats::rnorm(300, 1000, 300); blk <- sample(1:12, 300, replace = TRUE)
+  p <- perm_within_blocks(x, blk)
+  expect_equal(tapply(p, blk, mean), tapply(x, blk, mean))
+  expect_equal(sort(p), sort(x))
+  expect_false(identical(p, x))
+  t <- hh("2024-07-01 00:00", 4)
+  expect_equal(hourly_mean(t, c(100, 300, NA, 50)), c(200, 200, 50, 50))
+})
+
+night_set <- function() {
+  # 3 nights x 4 rows; SC and NEE in umol m-2 s-1
+  dplyr::tibble(night = TRUE, sc_flag = 0, nee_data_flag = 0, zm_m = 20, night_id = rep(1:3, each = 4),
+                below_thr = c(rep(FALSE, 8), rep(TRUE, 4)),
+                sc = c(1, 1, 0, 0, 2, 2, 2, 2, 0.5, 0.5, 0.5, 0.5),
+                nee_l2 = c(4, 4, 4, 4, 0.1, 0.1, 0.1, 0.1, 5, 5, 5, 5),
+                h_era5_blh_center = c(rep(100, 4), rep(400, 8)), h_pblhmod_default = 400)
+}
+
+test_that("B: storage share as a ratio of sums with a night-block interval", {
+  s <- storage_share_table(night_set(), "XX-Tst", n_boot = 200)
+  e <- s[s$source == "era5_blh_center" & s$zm_h_class == "all", ]
+  up <- e[e$row_set == "ustar_passed", ]
+  expect_equal(up$share, (2 + 8) / (16 + 0.4))                   # sum SC / sum NEE, nights 1-2
+  expect_equal(up$n_nights, 2L)
+  an <- e[e$row_set == "all_night", ]
+  expect_equal(an$share, (2 + 8 + 2) / (16 + 0.4 + 20))
+  expect_true(an$lo90 <= an$share && an$share <= an$hi90)
+  expect_equal(an$n_nights_median, 2L)                           # night 2: |mean NEE| 0.1 < 1
+  expect_equal(an$share_night_median, stats::median(c(2 / 16, 2 / 20)))
+  gt <- s[s$source == "era5_blh_center" & s$row_set == "all_night" & s$zm_h_class == "zm_h_gt_0.1", ]
+  expect_equal(gt$n_rows, 4L)                                    # zm/h = 0.2 on night 1 only
+  expect_equal(gt$share, 2 / 16)
+  expect_true(is.na(gt$lo90))                                    # one night: no interval
+})
+
+test_that("C: NEE and FC on the same rows (profile rows only), and the storage difference", {
+  set.seed(3)
+  n <- 4000
+  r <- dplyr::tibble(night = TRUE, below_thr = FALSE, nee_qc = 0, reco_nt = 3, ta_f_k = stats::runif(n, 280, 290),
+                     zm_m = 20, night_id = rep(seq_len(n / 20), each = 20), ustar_ratio = stats::runif(n, 1, 3),
+                     h_era5_blh_center = rep(c(100, 400), n / 2), fc = 3 + stats::rnorm(n, 0, 0.1),
+                     sc_flag = rep(c(0, 0, 0, 1), n / 4))
+  above <- r$zm_m / r$h_era5_blh_center > 0.1
+  r$nee_vut <- r$fc + ifelse(above, 1, 0)                         # storage adds 1 above the surface layer
+  x <- nee_fc_same_rows_table(r, "XX-Tst", sources = "era5_blh_center", n_boot = 50)
+  a <- x[x$stratum == "all", ]
+  expect_equal(a$flux, c("NEE", "FC", "NEE_minus_FC"))
+  expect_equal(a$n_above[1] + a$n_below[1], sum(r$sc_flag == 0))  # same rows: profile SC only
+  expect_equal(a$n_above[1], a$n_above[2])
+  expect_equal(a$diff[3], 1, tolerance = 0.05)
+  expect_equal(a$diff[3], a$diff[1] - a$diff[2])
+  expect_equal(nrow(nee_fc_same_rows_table(dplyr::mutate(r, sc_flag = 1), "XX-Tst")), 0L)
+})
+
+test_that("D: residual origin counts by season and year, heights per year", {
+  r <- dplyr::tibble(night = TRUE, below_thr = FALSE, nee_qc = 0, reco_nt = 2, ta_f_k = 285, zm_m = c(10, 10, 12, 12),
+                     night_id = 1:4, ustar_ratio = 1.2, nee_vut = c(3, 1, 4, 2), h_era5_blh_center = c(50, 500, 50, 500),
+                     season = c("JJA", "JJA", "DJF", "DJF"), year_local = c(2023L, 2023L, 2024L, 2024L),
+                     canopy_height_m = c(15, 15, 12, 12))
+  x <- residual_origin_table(r, "XX-Tst")
+  s <- x[x$kind == "season" & x$level == "JJA", ]
+  expect_equal(c(s$n_above, s$n_below, s$median_res_above, s$median_res_below), c(1, 1, 1, -1))
+  hgt <- x[x$kind == "height", ]
+  expect_equal(hgt$hc_median_m, c(15, 12))
+  expect_equal(hgt$zm_max_m, c(10, 12))
+})

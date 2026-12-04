@@ -528,3 +528,33 @@
   url          = {https://publikationen.bibliothek.kit.edu/240087001/3816066},
   note         = {BL-View gradient-minimum quality index 1-3 (red / yellow / green; higher for a stronger gradient and a larger distance to other minima, lower with clouds). Indicative for the L3 index only (spec 14).}
 }
+
+% ===================== Surface-layer similarity: Panofsky test (spec 18 amendment 1, 2026-12-04) =====================
+% Checked against the PDFs (G's folder) and Crossref (title, volume, pages, issue, DOI).
+
+@article{Panofsky1977,
+  author  = {Panofsky, H. A. and Tennekes, H. and Lenschow, D. H. and Wyngaard, J. C.},
+  title   = {The characteristics of turbulent velocity components in the surface layer under convective conditions},
+  journal = {Boundary-Layer Meteorology},
+  year    = {1977}, volume = {11}, number = {3}, pages = {355--361},
+  doi     = {10.1007/BF02186086},
+  note    = {Eq. 6: sigma_u,v / u* = (12 + 0.5 zi/-L)^(1/3); Eq. 2: w* = (g H zi / cp rho T)^(1/3) = u* k^(-1/3) (zi/-L)^(1/3) (H = virtual heat flux); Eq. 8: sigma_w / u* = 1.3 (1 + 3 z/-L)^(1/3). Flat terrain only; mesoscale terrain effects untested (p. 357).}
+}
+
+@article{Hicks1978,
+  author  = {Hicks, B. B.},
+  title   = {Comments on `The characteristics of turbulent velocity components in the surface layer under convective conditions', by {H. A. Panofsky, H. Tennekes, D. H. Lenschow, and J. C. Wyngaard}},
+  journal = {Boundary-Layer Meteorology},
+  year    = {1978}, volume = {15}, number = {2}, pages = {255--258},
+  doi     = {10.1007/BF00121926},
+  note    = {Correspondence. Normalising sigma by u* and plotting against zi/L (L ~ u*^3) creates artificial correlation (transposed-u* test, Fig. 1b); after partialling out H' = u*^3/kL, u* has no significant effect on sigma. DOI from Crossref (not printed in the PDF).}
+}
+
+@article{Panofsky1978,
+  author  = {Panofsky, H. A. and Wyngaard, J. C.},
+  title   = {Reply},
+  journal = {Boundary-Layer Meteorology},
+  year    = {1978}, volume = {15}, number = {4}, pages = {527},
+  doi     = {10.1007/BF00120613},
+  note    = {Correspondence: surface layer = lowest 10 % of the boundary layer; horizontal components scale with zi/L, vertical with z/L. Follows Lacaze (1978, BLM 15(4), 525-526, doi 10.1007/BF00120612; not checked, no PDF) in the same issue and discusses the aircraft data: probably a reply to Lacaze, not to Hicks1978 (G to confirm).}
+}

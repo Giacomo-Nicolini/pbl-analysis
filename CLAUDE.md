@@ -371,8 +371,14 @@ so code must be reproducible, documented and traceable to references.
   from u* and L: circular, stated in every caption); surface layer = zm/h > 0.1; u*-filtered = FLUXNET USTAR below
   the ONEFlux VUT threshold of the local year (`NEE_VUT_REF_QC > 0` reported alongside); storage only from profile SC
   (`SC_FLAG` 0; flag 1 = `SC_1P` single point; checked 2026-11-27); measured h at night only from Cloudnet (aerosol
-  MLH sits on a night floor), all primary sources in the daytime Panofsky test. Panofsky et al. (1977) is not in the
-  bib yet (G to check).
+  MLH sits on a night floor), all primary sources in the daytime Panofsky test. References `Panofsky1977`,
+  `Hicks1978`, `Panofsky1978` in `docs/references/pblh_literature_2026-10.bib` (checked against the PDFs 2026-12-04).
+- **Amendment 1** (2026-12-04; `R/pblh_ec_panofsky.R`, `R/pblh_ec_amend1.R`; runbook
+  `docs/local/cluster_commands_spec18a1.md`; outputs in a new folder via 18a `--out`, 18b `--out`): Panofsky test in
+  dimensional form σv³ = a u*³ + b w*³ (no u* on both sides; b = 0.5 k), ranked on the improvement over a permutation
+  null (h shuffled within year-month × UTC-hour blocks), measured MLH as hourly mean; storage share = Σ SC / Σ NEE with
+  a night-block interval (u*-passed and all night rows); NEE vs FC residual on the same rows; residual origin and
+  fixed-zm check (FR-Hes). The first-run tables are recomputed unchanged.
 
 ## Paper figures (spec 20; G 2026-12-03)
 
