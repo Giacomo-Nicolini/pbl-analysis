@@ -290,17 +290,27 @@ the images; panel letters; station ids coloured by IGBP (`igbp_colours()`, one I
 `20_paper_figures_sources.csv` (figure × source table actually read) and `20_paper_figures_notes.csv` (fallbacks and
 reported numbers) next to the figures; `--only=` keeps the rows of the figures not redrawn.
 
+Amendment 1 (G's review 2026-12-04; drawn into a new folder, e.g. `--figures=output/figures/paper_a1`): no grid
+lines, no strip fill (`theme_paper()`); square panels in the multi-row figures (F4, F5 top, FS4_4, FS4_5, FS5_1,
+FS10_1, FS10_2, FS11_2, FS11_3, FS11_5; not F5 c (spans the width) and F9 (station axes of up to 39 rows)); no
+letters on panels titled by a station (FS4_5, FS6_1, FS10_2, FS10_3, FS11_2, FS11_3, FS11_4); pair colours swapped
+(PBLHmod-clim − PBLHmod grey, ERA5 − PBLHmod yellow); IGBP CRO light green, WET cornflower blue; new style rows
+`nee_noprof` (`paper_flux`), group `paper_daynight`, elements `paper_rows`, `paper_band_iqr`, `paper_band_p10`.
+F1 draws DE-Tha as secondary (`paper_meas_class(as_secondary =)`); F2 orders the stations by the median of the
+"all" case only (`paper_value_order()`); FS5_1 labels the outlying stations (`paper_label_outliers()`, Theil-Sen /
+class median) and splits panel e by day and night when the 20b tables are there.
+
 | Paper figure | Function | Source table(s) | Replaces (working figure) |
 |---|---|---|---|
 | `F1_map` | `plot_paper_map()` | `config/sites.csv`, `config/measured_sites.csv`, `rnaturalearthdata::countries50` (offline) | none |
 | `F2_pblh_disagreement` | `plot_paper_logratio()` | `09_network_era5_metrics` (pairs 1, 6) | `09_network_logratio_<n>sites` |
-| `F3_ta_diff` | `plot_paper_ta_joined()`, `paper_exception_status()` | `09_network_fp_target_area` (etc, valid_qc_used, `daynight = all`) | `09_fp_ta_diff` (joined strata, main pair) |
-| `F4_mc_input_ranking` | `plot_paper_mc_ranking()`, `paper_mc_reference()` | `16_network_uncertainty`; `20_mc_rows_<site>` (reference ERA5 − PBLHmod-clim) | `16_input_ranking` |
-| `F5_night_drivers` | `plot_paper_night_drivers()`, `paper_night_drivers_table()`, `paper_row_fit()` | `09_network_fp_target_area`, `19_site_descriptors`; (b) `19_row_level_rows_clim` (else `19_row_level_rows`, ERA5 − PBLHmod) | `19s_alpine_drivers` (bottom row), `19s_row_level` |
-| `F6_top_affected` | `plot_paper_topaffected()` | `09_network_fp_topaffected` (etc, ERA5 − PBLHmod-clim) | `09_fp_topaffected` |
-| `F7_daytime_evaluation`, `F7_lollipop` | `plot_paper_decision()` | `11_gamma_decision` (4 cases) | `11_gamma_decision` |
+| `F3_ta_diff` | `plot_paper_ta_daynight()` (amendment 1: day open, night filled, `*` on the exception point) | `09_network_fp_target_area` (etc, valid_qc_used, `daynight = day, night`) | `09_fp_ta_diff` (joined strata, main pair) |
+| `F4_mc_input_ranking` | `plot_paper_mc_ranking()`, `paper_mc_reference()` | `16_network_uncertainty`; `20_mc_rows_<site>` (three source lines; a 0.00 pp reference named in the legend) | `16_input_ranking` |
+| `F5_night_drivers` | `plot_paper_night_drivers()`, `paper_night_drivers_table()`, `paper_row_fit()`, `paper_row_fit_panel()` | `09_network_fp_target_area`, `19_site_descriptors`; (c) one panel, CH-Dav, IT-Ren, BE-Bra: `19_row_level_rows_clim` (else `19_row_level_rows`, ERA5 − PBLHmod) | `19s_alpine_drivers` (bottom row), `19s_row_level` |
+| `F6_top_affected` | `plot_paper_topaffected()` (one legend column per panel) | `09_network_fp_topaffected` (etc, ERA5 − PBLHmod-clim) | `09_fp_topaffected` |
+| `F7_daytime_evaluation` (lollipop only; `F7_lollipop` dropped, amendment 1) | `plot_paper_decision()` | `11_gamma_decision` (4 cases) | `11_gamma_decision` |
 | `F8_growth_clearday` | `plot_paper_growth()`, `paper_growth_table()` | `20_growth_display_<site>` (CH-Dav, FR-Gri, FI-Hyy), else `11_growth_clearday_<site>` | `11_growth_clearday_<site>` |
-| `F9_night_flux_quality` | `plot_paper_flux_quality()` | `18_ustar_cross`, `18_storage_h`, `18_storage_nights`, `18_nee_residual`, `18_variables` | `18_sl_share`, `18_storage_h`, `18_nee_residual` (parts) |
+| `F9_night_flux_quality` | `plot_paper_flux_quality()`, `paper_f9_orders()`, `paper_storage_share_rows()`, `paper_flux_residual_rows()` | `18_ustar_cross`, `18_storage_nights`, `18_nee_residual`; (b) `18_storage_share` (else `18_storage_h`, interim); (d) `18_nee_fc_same` (else `18_nee_residual`, interim) | `18_sl_share`, `18_storage_h`, `18_nee_residual` (parts) |
 | `FS3_1_gamma_site` | `plot_paper_gamma_site()` | `09s_gamma_site`, `09s_gamma_network` | `09s_gamma_site` |
 | `FS3_2_daytime_evaluation_all` | `plot_paper_decision()` | `11_gamma_decision` (6 cases) | `11_gamma_decision` |
 | `FS4_1_ta_diff_detail` | `plot_paper_pairs_strata()` | `09_network_fp_target_area` (3 pairs, day / night) | `09_fp_ta_diff` |
@@ -318,7 +328,7 @@ reported numbers) next to the figures; `--only=` keeps the rows of the figures n
 | `FS11_2_nee_residual` | `plot_paper_nee_residual()` | `18_nee_residual` | `18_nee_residual` |
 | `FS11_3_storage_pblh` | `plot_paper_storage_h()` | `18_storage_nights` (binned medians, IQR; no scatter) | `18_storage_h` |
 | `FS11_4_panofsky` | `plot_paper_panofsky()` | `18_panofsky_bins` | `18_panofsky` |
-| `FS11_5_scf` | `plot_paper_scf()` | `18_scf_h` | `18s_scf_h` |
+| `FS11_5_scf` | `plot_paper_scf()`, `paper_scf_bands()` (bands p25-p75 and p10-p90 of the station medians) | `18_scf_h` | `18s_scf_h` |
 | `TS4_1_footprint_differences` (`.csv`, `.md`) | `paper_table_s41()`, `paper_table_s41_md()` | `09_network_fp_target_area`, `09_network_fp_fetch` | none |
 
 New tables of spec 20 (light scripts; cluster commands in `docs/local/cluster_commands_spec20.md`):
@@ -329,7 +339,7 @@ New tables of spec 20 (light scripts; cluster commands in `docs/local/cluster_co
 | `20_growth_display_<site>` (`scripts/11_gamma_evaluation.R --growth-only --prefix=20`) | season × AST hour × variable | `site_id, reference, type, season, ast_hour, x, variable, n, median, q25, q75, n_usable, share_lower_bound, share_below, n_clear_days` (unpaired display data, `growth_display_data()`) | `F8`, `FS6_1` |
 | `20_growth_clearday_<site>` (same run) | as `11_growth_clearday_<site>` | identical content (checked at FR-Gri, FI-Hyy, CH-Dav) | none |
 | `20_mc_rows_<site>` (`scripts/20c_mc_rows.R`, cluster: needs the 16a draws) | Monte Carlo row | `site_id, row_id, stratum, w_row, w_b, src_ta_pp__<pair>, src_lnx80__<pair>` (3 pairs), `width_ta_pp__<h option>, width_lnx80__<h option>` | `F4`, `FS4_4` |
-| `19_row_level_rows_clim` (`scripts/19a_site_descriptors.R --rows-out=`) | night row (CH-Dav, IT-Ren) | as `19_row_level_rows` plus `ta_diff_clim_pp` (ERA5 − PBLHmod-clim) | `F5` (b) |
+| `19_row_level_rows_clim` (`scripts/19a_site_descriptors.R --rows-out=`) | night row (CH-Dav, IT-Ren, BE-Bra) | as `19_row_level_rows` plus `ta_diff_clim_pp` (ERA5 − PBLHmod-clim) | `F5` (c) |
 
 ## Stored footprint groups (spec 08 / 09 A5, storage c5)
 

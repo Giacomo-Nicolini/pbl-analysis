@@ -162,22 +162,25 @@ pblh_sources_style <- local({
     row("lc_evergreen_mixed", "land_cover", k["blue_dark"], "ENF / MF / EBF", 3),
     row("lc_wetland", "land_cover", k["sky"], "wetland", 4),
     # --- Spec 20 (paper figures v1, G 2026-12-03): placeholder colours until G sets the final ones -----------------
-    # Land cover (IGBP) of the station ids: qualitative set chosen from the Tol palettes so that every pair stays
-    # apart for normal, protan and deutan vision (min CIEDE2000 12.4) and from the four source colours; text contrast
-    # on white >= 3. Order = station order of the paper figures (forests, shrub / grass / crop, wetland).
+    # Land cover (IGBP) of the station ids: qualitative set (Tol palettes; spec 20 amendment 1, G 2026-12-04: CRO light
+    # green, WET cornflower blue) with every pair apart for normal, protan, deutan and tritan vision (min CIEDE2000
+    # 15.1 / 13.0 / 14.2 / 10.6; Machado et al. 2009 simulation). Text contrast on white >= 3 except CRO (1.65) and WET
+    # (2.97). Order = station order of the paper figures (forests, shrub / grass / crop, wetland).
     row("ENF", "igbp", "#01665E", "ENF", 1),
     row("EBF", "igbp", "#5D3A9B", "EBF", 2),
     row("MF", "igbp", "#222255", "MF", 3),
     row("DBF", "igbp", "#8C510A", "DBF", 4),
     row("CSH", "igbp", "#663333", "CSH", 5),
     row("GRA", "igbp", "#EE6677", "GRA", 6),
-    row("CRO", "igbp", "#A6761D", "CRO", 7),
-    row("WET", "igbp", "#7570B3", "WET", 8),
-    # Source pairs (difference = first minus second); distinct from the source and IGBP colours (min CIEDE2000 16.8,
-    # normal / protan / deutan). ERA5 - PBLHmod-clim is the main pair of the text.
+    row("CRO", "igbp", "#A6D96A", "CRO", 7),
+    row("WET", "igbp", "#6495ED", "WET", 8),
+    # Source pairs (difference = first minus second); grey and yellow swapped (spec 20 amendment 1). Against the source
+    # and IGBP colours: min CIEDE2000 17.3 normal, 9.5 tritan, but ERA5 - PBLHmod (yellow) and CRO (light green) merge
+    # for protan / deutan vision (0.8 / 3.7; they meet only as point vs station-id text). ERA5 - PBLHmod-clim is the
+    # main pair of the text.
     row("era5_vs_pblhmod_clim", "paper_pair", "#33BBEE", "ERA5 − PBLHmod-clim", 1),
-    row("pblhmod_clim_vs_pblhmod", "paper_pair", "#EECC66", "PBLHmod-clim − PBLHmod", 2),
-    row("era5_vs_pblhmod", "paper_pair", "#BBBBBB", "ERA5 − PBLHmod", 3),
+    row("pblhmod_clim_vs_pblhmod", "paper_pair", "#BBBBBB", "PBLHmod-clim − PBLHmod", 2),
+    row("era5_vs_pblhmod", "paper_pair", "#EECC66", "ERA5 − PBLHmod", 3),
     # PBLH sources of the paper figures: colours as the working figures, circles only (G): filled, PBLHmod-clim open
     row("era5_blh_center", "paper_source", k["vermillion"], "ERA5", 1, shape = 16),
     row("pblhmod_clim", "paper_source", k["green"], "PBLHmod-clim", 2, shape = 1),
@@ -208,7 +211,15 @@ pblh_sources_style <- local({
     row("ustar_removed", "paper_ustar", "grey70", "removed by the u* filter", 1),
     row("ustar_accepted", "paper_ustar", "grey20", "accepted (u* ≥ threshold)", 2),
     row("nee", "paper_flux", k["black"], "NEE − RECO_NT", 1, shape = 16),
-    row("fc", "paper_flux", "grey50", "FC − RECO_NT", 2, shape = 1)
+    row("fc", "paper_flux", "grey50", "FC − RECO_NT", 2, shape = 1),
+    # spec 20 amendment 1: F9 (d) NEE at the stations without a storage profile (lighter tone)
+    row("nee_noprof", "paper_flux", "grey72", "NEE − RECO_NT (no storage profile)", 3, shape = 16),
+    # spec 20 amendment 1: F3 day (open) and night (filled) points; F5 (c) rows; FS11_5 bands over the stations
+    row("day", "paper_daynight", k["black"], "day", 1, shape = 1),
+    row("night", "paper_daynight", k["black"], "night", 2, shape = 16),
+    row("paper_rows", "element", "grey60", "night half-hours", 37),
+    row("paper_band_iqr", "element", "grey65", "p25-p75 of the station medians", 38),
+    row("paper_band_p10", "element", "grey85", "p10-p90 of the station medians", 39)
   )
 })
 
@@ -540,8 +551,9 @@ pair_colours <- function() style_of(style_ids("paper_pair"), "colour", "paper_pa
 
 #' Theme of the paper figures (spec 20)
 #'
-#' theme_bw at 8 pt (tick labels and legends 7 pt), strips left-aligned (panel letters top left), legend at the bottom.
-#' Titles, subtitles and captions are never set by the paper figure functions.
+#' theme_bw at 8 pt (tick labels and legends 7 pt), strips left-aligned without fill (panel letters top left), no grid
+#' lines (the thin panel border stays; reference lines are drawn by the figures), legend at the bottom (spec 20
+#' amendment 1). Titles, subtitles and captions are never set by the paper figure functions.
 #'
 #' @param base_size Base font size [pt].
 #' @param markdown_y Station ids on the y axis as coloured markdown ([paper_site_labels()]) [logical].
@@ -550,12 +562,13 @@ pair_colours <- function() style_of(style_ids("paper_pair"), "colour", "paper_pa
 theme_paper <- function(base_size = 8, markdown_y = FALSE, markdown_x = FALSE) {
   t <- ggplot2::theme_bw(base_size = base_size) +
     ggplot2::theme(
-      panel.grid.minor = ggplot2::element_blank(),
+      panel.grid = ggplot2::element_blank(),
+      panel.border = ggplot2::element_rect(fill = NA, colour = "grey30", linewidth = 0.3),
       axis.text = ggplot2::element_text(size = 7),
       legend.text = ggplot2::element_text(size = 7),
       legend.title = ggplot2::element_text(size = 7.5),
-      strip.text = ggplot2::element_text(size = 7.5, hjust = 0),
-      strip.background = ggplot2::element_rect(fill = "grey92", colour = NA),
+      strip.text = ggplot2::element_text(size = 7.5, hjust = 0, face = "bold"),
+      strip.background = ggplot2::element_blank(),
       legend.position = "bottom",
       legend.key.size = ggplot2::unit(0.8, "lines"),
       legend.margin = ggplot2::margin(0, 0, 0, 0),
@@ -588,6 +601,14 @@ paper_site_order <- function(site_id, igbp, value = NULL, decreasing = FALSE) {
   rank_igbp <- match(igbp, style_ids("igbp"))
   v <- if (is.null(value)) rep(0, length(site_id)) else if (decreasing) -value else value
   site_id[order(rank_igbp, v, site_id, na.last = TRUE)]
+}
+
+#' Station order by a value only (spec 20 amendment 1: highest on top, stations without a value last)
+#'
+#' @param site_id Station codes; @param value Ordering value per station.
+#' @return Station codes in order (first = top of a station axis = highest value).
+paper_value_order <- function(site_id, value) {
+  site_id[order(-value, site_id, na.last = TRUE)]
 }
 
 #' Legend strip of the IGBP classes (one per figure, attached below with patchwork)
