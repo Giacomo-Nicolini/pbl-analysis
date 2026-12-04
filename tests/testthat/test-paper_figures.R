@@ -366,11 +366,18 @@ test_that("F9 night flux quality on three stations", {
   expect_paper_rules(p)
   # amendment-1 tables: ratio of sums with interval; NEE and FC on the same rows at the profile stations, NEE at the
   # others in the lighter tone (CC-Ccc: same-row cells invalid)
-  ss <- dplyr::tibble(site_id = rep(c(ids, "network"), each = 2), source = "era5_blh_center", row_set = "ustar_passed",
-                      zm_h_class = rep(c("zm_h_le_0.1", "zm_h_gt_0.1"), 4), share = 0.1, lo90 = 0.05, hi90 = 0.2)
+  ss <- expand.grid(zm_h_class = c("zm_h_le_0.1", "zm_h_gt_0.1"), site_id = c(ids, "network"),
+                    statistic = storage_share_statistics(), row_set = c("ustar_passed", "all_night"),
+                    stringsAsFactors = FALSE)
+  ss$source <- "era5_blh_center"
+  ss$value <- ifelse(ss$statistic == "abs_share", 0.1, 0.3)
+  ss$lo90 <- ss$value / 2
+  ss$hi90 <- ss$value * 2
   b2 <- paper_storage_share_rows(ss)
   expect_equal(nrow(b2), 6)
-  expect_true(all(b2$kind == "ratio_of_sums"))
+  expect_true(all(b2$kind == "abs_share") && all(b2$value == 0.1))  # §B2: F9 b default
+  expect_true(all(paper_storage_share_rows(ss, statistic = "ratio_of_sums")$value == 0.3))
+  expect_error(paper_storage_share_rows(ss, statistic = "share"))
   same <- dplyr::tibble(site_id = rep(c("AA-Aaa", "CC-Ccc"), each = 2), source = "era5_blh_center", stratum = "all",
                         flux = rep(c("NEE", "FC"), 2), diff = c(0.1, 0.2, NA, NA), lo90 = 0, hi90 = 0.3)
   d2 <- paper_flux_residual_rows(nr, same)

@@ -35,6 +35,20 @@ The first run used the median of the half-hourly SC / NEE on night rows with |NE
 - also the share as the median over nights of the nightly Σ SC / Σ NEE (nights with |Σ NEE| above a threshold you choose
   and report), as a sensitivity.
 
+### B2. Addendum (2026-12-04, before the cluster run)
+
+The local test gave shares 2–3 times lower than the first run, but two things changed at once (row set and statistic),
+and night SC has both signs (accumulation, and flushing when the wind picks up), so signed sums partly cancel. To tell the
+causes apart and to have the metric we want for F9b, compute every combination of:
+- statistic: (i) median of the half-hourly SC / NEE (|NEE| > 0.5, the first-run statistic); (ii) Σ SC / Σ NEE (signed,
+  net contribution to the night budget); (iii) **Σ |SC| / (Σ |FC| + Σ |SC|)** (share of the half-hourly exchange that
+  passes through the storage term, bounded 0–1, no sign cancellation, no near-zero denominator);
+- row set: u*-passed night rows; all night rows;
+
+per station × zm/PBLH class, with the 90 % night-block bootstrap interval for (ii) and (iii), n rows and n nights. Also
+the share of night rows with SC < 0, per class. Output in `18_storage_share.csv` (columns `statistic`, `row_set`). The
+figure default for F9b is (iii) on u*-passed rows; (ii) goes to the supplement.
+
 ## C. Residual test on the same stations (§3)
 
 Report the NEE − RECO_NT difference also on the profile stations only (the stations with FC − RECO_NT), so NEE and FC are

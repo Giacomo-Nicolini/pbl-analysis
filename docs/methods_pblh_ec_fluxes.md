@@ -95,10 +95,16 @@ are ranked on the improvement (score minus the null median), not on the raw scor
 mean (`main`); `all_hourly` averages every source over the clock hour; `meas_halfhour` repeats the first run's
 half-hourly measured values.
 
-**Storage share.** share = Σ SC / Σ NEE (L2 NEE with QC 0, profile SC) per station × zm/h class, on the u*-passed
-night rows (the rows of the u*-filter and residual sections) and on all night rows, with a 90 % night-block interval
-(1000 replicates). Sensitivity: median over nights of the nightly Σ SC / Σ NEE, nights with ≥ 4 rows in the class and
-|mean NEE| ≥ 1 µmol m⁻² s⁻¹. The first run's median of half-hourly ratios is kept for comparison.
+**Storage share (§B, §B2).** Night rows with L2 NEE (QC 0), L2 FC and profile SC (NEE = FC + SC), per station ×
+zm/h class, on the u*-passed night rows (the rows of the u*-filter and residual sections) and on all night rows; the
+same rows for three statistics: (i) median of the half-hourly SC / NEE on rows with |NEE| > 0.5 µmol m⁻² s⁻¹ (the first
+run's statistic); (ii) Σ SC / Σ NEE, signed: the net contribution of storage to the night budget, which partly cancels
+because night SC has both signs (accumulation; flushing when the wind picks up); (iii) Σ |SC| / (Σ |FC| + Σ |SC|): the
+share of the half-hourly exchange that passes through the storage term, bounded 0–1, without sign cancellation or a
+near-zero denominator. (ii) and (iii) carry a 90 % night-block interval (1000 replicates, one bootstrap for both); the
+share of rows with SC < 0 is reported per class. Sensitivity of (ii): median over nights of the nightly Σ SC / Σ NEE,
+nights with ≥ 4 rows in the class and |mean NEE| ≥ 1 µmol m⁻² s⁻¹. Figure F9 b shows (iii) on the u*-passed rows; (ii)
+goes to the supplement.
 
 **Same-row residual test.** At the profile stations, NEE − RECO_NT and FC − RECO_NT on identical rows (u*-passed,
 measured, profile SC), and their difference (the storage part), with one night-block bootstrap shared by the three.

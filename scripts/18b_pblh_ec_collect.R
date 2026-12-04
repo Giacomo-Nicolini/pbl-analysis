@@ -131,13 +131,19 @@ if (nrow(pan2)) {
 }
 ss <- tb$storage_share
 if (nrow(ss)) {
-  ss <- dplyr::bind_rows(ss, pec_network_median(ss, c("source", "row_set", "zm_h_class"),
-                                                c("share", "share_night_median", "share_median_old")))
+  ss <- dplyr::bind_rows(ss, pec_network_median(ss, c("source", "statistic", "row_set", "zm_h_class"),
+                                                c("value", "share_sc_neg", "share_night_median")))
   write_csv_header(ss, file.path(tables_dir, "18_storage_share.csv"), hdr(hd$storage_share))
-  cli::cli_h2("Amendment 1 B: storage share of night NEE (ratio of sums), ERA5, u*-passed")
-  print(as.data.frame(ss[ss$source == "era5_blh_center" & ss$row_set == "ustar_passed",
-                         c("site_id", "zm_h_class", "n_rows", "n_nights", "share", "lo90", "hi90", "share_night_median",
-                           "share_median_old")]), row.names = FALSE, digits = 3)
+  cli::cli_h2("Amendment 1 B2: storage share of the night exchange, ERA5, zm/h classes (value per statistic x row set)")
+  sw <- ss[ss$source == "era5_blh_center" & ss$zm_h_class != "all", ]
+  sw$col <- paste(sw$statistic, sw$row_set, sep = ":")
+  wide <- stats::reshape(as.data.frame(sw[c("site_id", "zm_h_class", "col", "value")]),
+                         idvar = c("site_id", "zm_h_class"), timevar = "col", direction = "wide")
+  names(wide) <- sub("^value\\.", "", names(wide))
+  print(wide, row.names = FALSE, digits = 3)
+  cli::cli_text("Share of the rows with SC < 0 (u*-passed):")
+  sn <- sw[sw$statistic == "abs_share" & sw$row_set == "ustar_passed", c("site_id", "zm_h_class", "share_sc_neg")]
+  print(as.data.frame(sn), row.names = FALSE, digits = 3)
 }
 nf <- tb$nee_fc_same
 if (nrow(nf)) {
