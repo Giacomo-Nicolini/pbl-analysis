@@ -219,7 +219,15 @@ pblh_sources_style <- local({
     row("night", "paper_daynight", k["black"], "night", 2, shape = 16),
     row("paper_rows", "element", "grey60", "night half-hours", 37),
     row("paper_band_iqr", "element", "grey65", "p25-p75 of the station medians", 38),
-    row("paper_band_p10", "element", "grey85", "p10-p90 of the station medians", 39)
+    row("paper_band_p10", "element", "grey85", "p10-p90 of the station medians", 39),
+    # spec 20 amendment 2: F3 range bars (day = light tint of the main-pair colour, night = the main-pair colour),
+    # F5 (c) stations (exceptions in two warm colours, the station without an exception in dark grey)
+    row("day", "paper_ta_bar", "#ADE4F8", "day (p10–p90, median)", 1),
+    row("night", "paper_ta_bar", "#33BBEE", "night (p10–p90, median)", 2),
+    row("paper_median_tick", "element", k["black"], "median", 40),
+    row("exception_1", "paper_f5c", "#EE7733", "exception", 1, "solid"),
+    row("exception_2", "paper_f5c", "#CC3311", "exception", 2, "42"),
+    row("no_exception", "paper_f5c", "grey25", "no exception", 3, "12")
   )
 })
 

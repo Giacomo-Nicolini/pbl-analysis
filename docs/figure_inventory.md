@@ -300,16 +300,24 @@ F1 draws DE-Tha as secondary (`paper_meas_class(as_secondary =)`); F2 orders the
 "all" case only (`paper_value_order()`); FS5_1 labels the outlying stations (`paper_label_outliers()`, Theil-Sen /
 class median) and splits panel e by day and night when the 20b tables are there.
 
+Amendment 2 (G's review 2026-12-04, second round; main figures only, `--figures=output/figures/paper_a2`): a thin
+solid 0 line in F2, F3, F5 (a, b and c), F7, F8 and F9 (b, d) (F4 not: its axis is a magnitude |effect| on a sqrt
+scale); F3 p10–p90 range bars with a median tick (`paper_ta_bars()`; style group `paper_ta_bar`, element
+`paper_median_tick`); F5 (c) binned medians with a p10–p90 band and a strip of the zm / PBLH_ERA5 distribution
+(`paper_f5c_bins()`, `paper_f5c_summary()`, `paper_f5c_parts()`; style group `paper_f5c`; `paper_row_fit_panel()`
+removed), legends under each part; F7 square (`plot_paper_decision(square = TRUE)`; FS3_2 unchanged); F8 0 line
+(`plot_paper_growth(zero_line = TRUE)`; FS6_1 unchanged); F9 (b) lollipop (grey segment from 0).
+
 | Paper figure | Function | Source table(s) | Replaces (working figure) |
 |---|---|---|---|
 | `F1_map` | `plot_paper_map()` | `config/sites.csv`, `config/measured_sites.csv`, `rnaturalearthdata::countries50` (offline) | none |
 | `F2_pblh_disagreement` | `plot_paper_logratio()` | `09_network_era5_metrics` (pairs 1, 6) | `09_network_logratio_<n>sites` |
-| `F3_ta_diff` | `plot_paper_ta_daynight()` (amendment 1: day open, night filled, `*` on the exception point) | `09_network_fp_target_area` (etc, valid_qc_used, `daynight = day, night`) | `09_fp_ta_diff` (joined strata, main pair) |
+| `F3_ta_diff` | `plot_paper_ta_daynight()`, `paper_ta_bars()` (amendment 2: p10–p90 range bars, median tick, day light tint above night, `*` at the bar end beyond the threshold) | `09_network_fp_target_area` (etc, valid_qc_used, `daynight = day, night`) | `09_fp_ta_diff` (joined strata, main pair) |
 | `F4_mc_input_ranking` | `plot_paper_mc_ranking()`, `paper_mc_reference()` | `16_network_uncertainty`; `20_mc_rows_<site>` (three source lines; a 0.00 pp reference named in the legend) | `16_input_ranking` |
-| `F5_night_drivers` | `plot_paper_night_drivers()`, `paper_night_drivers_table()`, `paper_row_fit()`, `paper_row_fit_panel()` | `09_network_fp_target_area`, `19_site_descriptors`; (c) one panel, CH-Dav, IT-Ren, BE-Bra: `19_row_level_rows_clim` (else `19_row_level_rows`, ERA5 − PBLHmod) | `19s_alpine_drivers` (bottom row), `19s_row_level` |
+| `F5_night_drivers` | `plot_paper_night_drivers()`, `paper_night_drivers_table()`, `paper_row_fit()`, `paper_f5c_bins()`, `paper_f5c_summary()`, `paper_f5c_parts()` | `09_network_fp_target_area`, `19_site_descriptors`; (c) CH-Dav, IT-Ren, BE-Bra (binned 0.1 decade, n ≥ 20; distribution strip): `19_row_level_rows_clim` (else `19_row_level_rows`, ERA5 − PBLHmod) | `19s_alpine_drivers` (bottom row), `19s_row_level` |
 | `F6_top_affected` | `plot_paper_topaffected()` (one legend column per panel) | `09_network_fp_topaffected` (etc, ERA5 − PBLHmod-clim) | `09_fp_topaffected` |
-| `F7_daytime_evaluation` (lollipop only; `F7_lollipop` dropped, amendment 1) | `plot_paper_decision()` | `11_gamma_decision` (4 cases) | `11_gamma_decision` |
-| `F8_growth_clearday` | `plot_paper_growth()`, `paper_growth_table()` | `20_growth_display_<site>` (CH-Dav, FR-Gri, FI-Hyy), else `11_growth_clearday_<site>` | `11_growth_clearday_<site>` |
+| `F7_daytime_evaluation` (lollipop only, `F7_lollipop` dropped, amendment 1; square, amendment 2) | `plot_paper_decision(square = TRUE)` | `11_gamma_decision` (4 cases) | `11_gamma_decision` |
+| `F8_growth_clearday` | `plot_paper_growth(zero_line = TRUE)`, `paper_growth_table()` | `20_growth_display_<site>` (CH-Dav, FR-Gri, FI-Hyy), else `11_growth_clearday_<site>` | `11_growth_clearday_<site>` |
 | `F9_night_flux_quality` | `plot_paper_flux_quality()`, `paper_f9_orders()`, `paper_storage_share_rows()`, `paper_flux_residual_rows()` | `18_ustar_cross`, `18_storage_nights`, `18_nee_residual`; (b) `18_storage_share` (`abs_share`, u*-passed; else `18_storage_h`, interim); (d) `18_nee_fc_same` (else `18_nee_residual`, interim) | `18_sl_share`, `18_storage_h`, `18_nee_residual` (parts) |
 | `FS3_1_gamma_site` | `plot_paper_gamma_site()` | `09s_gamma_site`, `09s_gamma_network` | `09s_gamma_site` |
 | `FS3_2_daytime_evaluation_all` | `plot_paper_decision()` | `11_gamma_decision` (6 cases) | `11_gamma_decision` |

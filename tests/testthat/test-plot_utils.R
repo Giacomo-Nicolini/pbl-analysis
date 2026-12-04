@@ -34,7 +34,8 @@ test_that("pblh_sources_style: complete, unique ids per group, valid colours and
   expect_false(anyDuplicated(paste(st$group, st$id)) > 0)
   expect_true(all(!is.na(st$colour) & !is.na(st$label) & !is.na(st$order)))
   expect_silent(grDevices::col2rgb(st$colour))
-  expect_true(all(st$linetype %in% c("solid", "dashed", "dotted", "dotdash", "longdash", "twodash", "22")))
+  # "42", "12": F5 (c) station lines (spec 20 amendment 2; valid hex line-type strings)
+  expect_true(all(st$linetype %in% c("solid", "dashed", "dotted", "dotdash", "longdash", "twodash", "22", "42", "12")))
   # every standard source id and every footprint case of the pipeline has a style row
   src <- c("pblhmod_default", "pblhmod_clim", "pblhmod_gamma001", "pblhmod_gamma0025", "era5_blh_center",
            "era5_blh_bilinear", "icos_oper_qc0", "icos_oper_all", "cloudnet_eps_mlh", "sirta_mlh_chm15k",
