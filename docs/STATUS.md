@@ -17,8 +17,9 @@ until four light cluster jobs run (G's go; ≈ 1 CPU-hour; `docs/local/cluster_c
 Monte Carlo references ERA5 − PBLHmod and PBLHmod-clim − PBLHmod but not yet ERA5 − PBLHmod-clim (needs `20c`; FS4_4
 not drawn); F5 (b) shows ERA5 − PBLHmod (needs `19a --rows-out`); FS6_1 uses the paired frozen growth tables (needs
 `11 --growth-only` for DE-RuS, DE-HoH, FR-Fon, FR-Lus); FS5_1 shows hour (UTC) and season only, no day / night (needs
-`20b`). GAM dropped (phase 4, G). Open for the figures: FS11_4 drawn before the spec-18 Panofsky rework (not on any
-branch yet); FR-Hes marked ‡ in F9 / FS11_2 (canopy-height check open); IGBP and pair colours are placeholders.
+`20b`). GAM dropped (phase 4, G). Open for the figures: FR-Hes marked ‡ in F9 / FS11_2 (fixed-zm check done, see
+spec 18 amendment 1: the residual stays; whether to keep the mark is G's call); IGBP and pair colours are placeholders.
+No figure is interim any more (2026-12-04, see amendment 2 below).
 F3: no spec-15 exception is lost or gained when day and night are joined (CH-Dav, IT-Ren, DE-Tha stay).
 
 **Spec 20 amendment 1 (G's review 2026-12-04; branch `spec-20-amendment-1`): figures redrawn into
@@ -31,9 +32,8 @@ with CH-Dav, IT-Ren, BE-Bra; F6 one legend column per panel; F7 / FS3_2 lollipop
 (b) ratio of sums with interval, (d) NEE and FC on the same rows; FS5_1 outlier labels; FS11_5 bands. The spec-20
 cluster tables (`data/cluster_spec20/tables/`, 60 files: 20b, 20c, rows20 with BE-Bra, growth) are used: F4 has the
 main-pair line (ERA5 − PBLHmod-clim reference 0.22 pp overall, 0.075 of the joint 1σ), F5 (c) ERA5 − PBLHmod-clim
-(R² 0.90 CH-Dav, 0.83 IT-Ren, 0.45 BE-Bra), FS4_4, FS5_1 and FS6_1 final. **Still interim, all waiting for the
-spec-18 amendment-1 rerun**: F9 (b) and (d) (first-run `18_sc_share` / `18_nee_residual`), FS11_4 (first-run
-Panofsky bins). Full run: `--from-tables=data/cluster_spec20/tables,data/analysis-v1/tables,data/cluster_spec17/tables,data/cluster_spec18/tables,data/cluster_spec19/tables,output/tables`.
+(R² 0.90 CH-Dav, 0.83 IT-Ren, 0.45 BE-Bra), FS4_4, FS5_1 and FS6_1 final. F9 (b, d) and FS11_4 were interim
+until the spec-18 amendment-1 tables came back (now final, see amendment 2).
 
 **Spec 20 amendment 2 (G's review 2026-12-04, second round; branch `spec-20-amendment-2`; main figures only): drawn
 into `output/figures/paper_a2/`.** 0 line in F2, F3, F5, F7, F8, F9 b / d (F4 not: magnitude axis); F3 p10–p90 range
@@ -42,14 +42,29 @@ and a strip of the zm / PBLH_ERA5 distribution, CH-Dav / IT-Ren warm, BE-Bra dar
 F5 (c), ERA5 − PBLHmod-clim, night rows: CH-Dav n 649, zm/PBLH_ERA5 median 0.148, p90 0.491, 63 % > 0.1, slope −47.0
 pp per unit; IT-Ren 722, 0.199, 0.571, 66 %, −29.9; BE-Bra 3564, 0.049, 0.121, 16 %, −24.2 (the curves overlap where
 the stations share x: exposure, not sensitivity). Fixed on the way: the F9 (b) interim path had broken with the §B2
-reader (the first-run `18_storage_h` also has a `statistic` column). Still interim: F9 (b, d) and FS11_4, until the
-spec-18 amendment-1 cluster tables are in `data/cluster_spec18a1/tables` (then rerun with that folder first in
-`--from-tables`). FS11_4 (G 2026-12-04): redrawn from `18_panofsky_v2_bins` when present (`plot_paper_panofsky_v2()`;
-branch `spec-20-fs11-4-panofsky-v2`), else the first-run figure, marked interim.
+reader (the first-run `18_storage_h` also has a `statistic` column). **All figures final (2026-12-04): no interim
+note left** (`20_paper_figures_notes.csv`). Full run, spec-18 amendment-1 tables first (they sit one level deeper than
+planned, in `data/cluster_spec18a1/spec18a1/tables`):
+`--from-tables=data/cluster_spec18a1/spec18a1/tables,data/cluster_spec20/tables,data/analysis-v1/tables,data/cluster_spec17/tables,data/cluster_spec18/tables,data/cluster_spec19/tables,output/tables --figures=output/figures/paper_a2`.
+F9 (b) Σ |SC| / (Σ |FC| + Σ |SC|), ERA5, u*-accepted night rows (20 stations), (d) NEE and FC on the same rows.
+FS11_4 (G 2026-12-04, branch `spec-20-fs11-4-null-panel`): (a) observed σv³ against the fitted a u*³ + b w*³ at six
+stations (decile medians, `18_panofsky_v2_bins`), (b) improvement of each source over its own null at every station
+(`18_panofsky_v2`, main, own rows; filled = beats 95 % of the null; measured MLH pooled as "measured"): ERA5 36 / 39
+stations (median +0.052 partial R²), PBLHmod 22 / 39 (+0.007), PBLHmod-clim 22 / 39 (+0.008), measured 6 / 7 (+0.042).
+F4 has no zero line (magnitude axis, G).
 
-**Spec 18 amendment 1 (branch `spec-18-amendment-1`, 2026-12-04): local test done (BE-Bra, FI-Hyy, FR-Gri, CH-Dav;
-`output/spec18a1/`), cluster run pending G's go** (`docs/local/cluster_commands_spec18a1.md`; ≈ 2 CPU-hours, ≈ 3 with
-a factor 1.5; the permutation null ≈ 0.4–0.6 of them). Local results:
+**Spec 18 amendment 1 (branch `spec-18-amendment-1`, 2026-12-04): cluster run done (39 sites, logs clean; tables in
+`data/cluster_spec18a1/spec18a1/tables/`, the §B2 values reproduce the local run).** Network (ERA5):
+- A, common model rows: ERA5 first on the improvement over its null at 37 / 39 stations (PBLHmod 1, PBLHmod-clim 1);
+  with the measured rows (7 stations) ERA5 first at 5, Cloudnet and MeteoSwiss STRATfinder at 1 each. Median b
+  (own rows) 0.09–0.18 by source, below 0.5 k = 0.2.
+- B2, median of the 20 stations with profile SC (= the `network` row), within / above the SL: Σ |SC| / (Σ |FC| + Σ |SC|) u*-passed 0.171 /
+  0.237 (all night 0.209 / 0.375); Σ SC / Σ NEE u*-passed 0.031 / 0.049 (all night 0.070 / 0.196).
+- D, FR-Hes fixed zm (19.5 m from the median hc 16.9 m): NEE residual above − within the SL +1.17 [0.87, 1.53] µmol m-2
+  s-1 against +1.15 [0.88, 1.51] with the time-varying zm: not a zm artefact.
+
+Local test (BE-Bra, FI-Hyy, FR-Gri, CH-Dav; `output/spec18a1/`; runbook `docs/local/cluster_commands_spec18a1.md`).
+Local results:
 - A (dimensional Panofsky, main variant, common model rows): ERA5 first at 4 / 4 on the improvement over its null
   (+0.05 to +0.06 partial R² at BE-Bra, FI-Hyy, FR-Gri, beats 100 % of the null); PBLHmod and PBLHmod-clim beat
   their null at BE-Bra and FI-Hyy (+0.02) but not at FR-Gri (+0.006, 90 %); at CH-Dav no source explains σv (partial

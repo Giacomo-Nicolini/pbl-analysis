@@ -555,10 +555,17 @@ plot_paper_panofsky <- function(bins, meta, sites, min_n = 20) {
 #' PBLH source, the medians of the observed σv³ in deciles of the fitted value (variant `main`, the source's own rows;
 #' `18_panofsky_v2_bins`). Replaces the first-run σv / u* form ([plot_paper_panofsky()]).
 #'
+#' (b), when `pan2` is given: per station the improvement of each source over its own null (partial R² of the w*³
+#' term minus the median of the h-shuffled fits; variant `main`, own rows), filled where the score beats `beat` of the
+#' null, stations ordered by the ERA5 improvement (highest on top); measured MLH sources pooled as "measured"
+#' ([pec_source_generic()]), as in the 18b working figure `18_panofsky_v2`.
+#'
 #' @param bins `18_panofsky_v2_bins.csv` (`site_id`, `variant`, `source`, `bin`, `n`, `fitted_median`,
-#'   `observed_median` [m3 s-3]); @param meta Station metadata; @param sites Stations shown.
+#'   `observed_median` [m3 s-3]); @param meta Station metadata; @param sites Stations of panel a.
+#' @param pan2 `18_panofsky_v2.csv` or `NULL` (panel a only); @param beat Share of the null beaten for a filled
+#'   symbol [-].
 #' @return patchwork.
-plot_paper_panofsky_v2 <- function(bins, meta, sites) {
+plot_paper_panofsky_v2 <- function(bins, meta, sites, pan2 = NULL, beat = 0.95) {
   src <- c("era5_blh_center", "pblhmod_default", "pblhmod_clim")
   x <- bins[bins$site_id %in% sites & bins$variant == "main" & bins$source %in% src &
               is.finite(bins$fitted_median) & is.finite(bins$observed_median) & bins$fitted_median > 0 &
@@ -566,22 +573,62 @@ plot_paper_panofsky_v2 <- function(bins, meta, sites) {
   m <- meta[meta$site_id %in% x$site_id, ]
   sites <- paper_site_order(m$site_id, m$igbp)
   x$site <- factor(x$site_id, levels = sites)
-  s <- intersect(src, unique(x$source))
+  s_all <- c(src, "measured")
+  s <- intersect(s_all, c(unique(x$source), if (!is.null(pan2)) pec_source_generic(unique(pan2$source))))
   x$source <- factor(x$source, levels = s)
   sl <- paper_site_labels(sites, m$igbp[match(sites, m$site_id)]) # no letters on station panels (amendment 1)
   br <- 10^(-3:2)
   bl <- c("0.001", "0.01", "0.1", "1", "10", "100")
-  p <- ggplot2::ggplot(x, ggplot2::aes(fitted_median, observed_median, colour = source, shape = source)) +
+  sc <- list(ggplot2::scale_colour_manual(values = paper_src(s), labels = paper_src(s, "label"), limits = s,
+                                          name = NULL),
+             # with panel b, filled symbols in a too (open = "null not beaten" in b)
+             ggplot2::scale_shape_manual(values = if (is.null(pan2)) paper_src(s, "shape") else
+                                           stats::setNames(rep(16, length(s)), s),
+                                         labels = paper_src(s, "label"), limits = s,
+                                         name = NULL))
+  pa <- ggplot2::ggplot(x, ggplot2::aes(fitted_median, observed_median, colour = source, shape = source)) +
     ggplot2::geom_abline(slope = 1, intercept = 0, colour = style_of("paper_ref", "colour", "element"),
                          linetype = "dashed", linewidth = 0.3) +
     ggplot2::geom_line(linewidth = 0.4) + ggplot2::geom_point(size = 0.9, stroke = 0.5) +
-    ggplot2::scale_colour_manual(values = paper_src(s), labels = paper_src(s, "label"), name = NULL) +
-    ggplot2::scale_shape_manual(values = paper_src(s, "shape"), labels = paper_src(s, "label"), name = NULL) +
+    sc +
     ggplot2::scale_x_log10(breaks = br, labels = bl) + ggplot2::scale_y_log10(breaks = br, labels = bl) +
-    ggplot2::facet_wrap(~site, ncol = 6, labeller = ggplot2::as_labeller(stats::setNames(sl, sites))) +
+    ggplot2::facet_wrap(~site, ncol = if (is.null(pan2)) 6 else 3,
+                        labeller = ggplot2::as_labeller(stats::setNames(sl, sites))) +
     ggplot2::labs(x = "Fitted a u*³ + b w*³ [m3 s-3] (decile medians)", y = "Observed σv³ [m3 s-3] (median)") +
     theme_paper() + paper_strip_markdown() + ggplot2::theme(aspect.ratio = 1)
-  with_igbp_legend(p, m$igbp)
+  if (is.null(pan2)) return(with_igbp_legend(pa, m$igbp))
+  # (b) improvement over the own null, all stations
+  z <- pan2[pan2$variant == "main" & pan2$row_basis == "own" & pan2$site_id %in% meta$site_id &
+              is.finite(pan2$pr2_improvement), ]
+  z$source <- pec_source_generic(z$source)
+  e5 <- z[z$source == "era5_blh_center", ]
+  ord <- paper_value_order(e5$site_id, e5$pr2_improvement)
+  ord <- c(ord, setdiff(unique(z$site_id), ord))
+  off <- stats::setNames(seq(0.27, -0.27, length.out = length(s_all)), s_all)
+  z$y <- paper_y(z$site_id, ord) + unname(off[z$source])
+  z$source <- factor(z$source, levels = s)
+  z$beats <- factor(ifelse(z$pr2_share_beaten >= beat, "yes", "no"), levels = c("yes", "no"))
+  pb <- ggplot2::ggplot(z, ggplot2::aes(pr2_improvement, y, colour = source)) +
+    ggplot2::geom_vline(xintercept = 0, colour = style_of("paper_ref", "colour", "element"), linewidth = 0.3) +
+    ggplot2::geom_segment(ggplot2::aes(x = 0, xend = pr2_improvement, yend = y),
+                          colour = style_of("paper_stem", "colour", "element"), linewidth = 0.3) +
+    ggplot2::geom_point(ggplot2::aes(shape = beats), size = 1.3, stroke = 0.5) +
+    ggplot2::scale_colour_manual(values = paper_src(s), labels = paper_src(s, "label"), limits = s, name = NULL) +
+    ggplot2::scale_shape_manual(values = c(yes = 16, no = 1), name = NULL,
+                                labels = c(yes = paste0("≥ ", round(100 * beat), " % of the null beaten"),
+                                           no = paste0("< ", round(100 * beat), " %"))) +
+    paper_station_scale(ord, paper_axis_labels(ord, meta)) +
+    ggplot2::labs(x = "Partial R² of the w*³ term minus its null median [-]", y = NULL, tag = "b") +
+    ggplot2::guides(colour = ggplot2::guide_legend(order = 1, nrow = 1),
+                    shape = ggplot2::guide_legend(order = 2, nrow = 1, override.aes = list(
+                      colour = style_of("paper_median_tick", "colour", "element")))) +
+    theme_paper(markdown_y = TRUE)
+  # one source legend (b; same colours in a); a pinned to the top of the left column
+  pa <- pa + ggplot2::labs(tag = "a") + ggplot2::guides(colour = "none", shape = "none")
+  left <- patchwork::wrap_plots(pa, patchwork::plot_spacer(), ncol = 1, heights = c(1, 0.9))
+  out <- patchwork::wrap_plots(left, pb, ncol = 2, widths = c(1.5, 1), guides = "collect") &
+    ggplot2::theme(legend.position = "bottom", legend.box = "vertical")
+  with_igbp_legend(out, unique(meta$igbp[meta$site_id %in% c(sites, ord)]))
 }
 
 #' FS11_5 bands: spread of the station medians per bin
