@@ -47,6 +47,11 @@ a factor 1.5; the permutation null ≈ 0.4–0.6 of them). Local results:
 - B storage share Σ SC / Σ NEE, ERA5, u*-passed night rows: BE-Bra 0.044 [0.037, 0.052] (above the SL 0.105, within
   0.031), CH-Dav 0.028 [0.017, 0.039], FI-Hyy 0.016 [0.010, 0.021]; the first run's median of ratios was 2–3 × higher
   (0.08, 0.14, 0.03).
+- B2 (§B2, merged d5840e1; local rerun `output/spec18a1b2/`, the other 14 tables identical), ERA5, u*-passed, within /
+  above the SL: Σ |SC| / (Σ |FC| + Σ |SC|) (F9 b) BE-Bra 0.25 / 0.39, CH-Dav 0.22 / 0.28, FI-Hyy 0.12 / 0.21 (43 rows
+  above); signed Σ SC / Σ NEE 0.031 / 0.105, 0.040 / 0.024, 0.016 / 0.036; median of ratios 0.06 / 0.23, 0.10 / 0.16,
+  0.03 / 0.09. SC < 0 on 42–49 % of the rows in every class: the signed sums cancel, which explains most of the gap to
+  the first run. Requiring L2 FC removes no row.
 - C same rows: BE-Bra NEE +0.107 [0.015, 0.198], FC +0.082 [−0.006, 0.166], storage part +0.025 [−0.082, 0.136];
   CH-Dav NEE +0.117 [−0.074, 0.285], FC +0.191 [0.018, 0.334], storage part −0.073; FI-Hyy no valid cell (14 rows above
   the SL).
