@@ -153,7 +153,7 @@ plot_paper_mc_width <- function(rows, h_option = "h_pct30", floor_pp = 0.001) {
     ggplot2::facet_wrap(~panel, nrow = 2, labeller = ggplot2::as_labeller(paper_letters(key))) +
     ggplot2::labs(x = "Joint 1σ width of the target-area fraction [pp] (PBLH ± 30 %)",
                   y = paste0("|TA difference ", paper_pair_label(pair), "| [pp]")) +
-    theme_paper()
+    theme_paper() + ggplot2::theme(aspect.ratio = 1)
 }
 
 #' FS4_5: share of perturbed Monte Carlo runs invalid under the etc set, per station and input
@@ -172,7 +172,7 @@ plot_paper_validity_flips <- function(fs, meta) {
   fs$txt <- ifelse(fs$share_invalid > 0, paste0(pc(fs$share_invalid), " %",
                                                ifelse(fs$share_rsl > 0, paste0(" (rsl ", pc(fs$share_rsl), " %)"), "")),
                    "")
-  sl <- paste0("**", letters[seq_along(sites)], "**   ", paper_site_labels(sites, m$igbp[match(sites, m$site_id)]))
+  sl <- paper_site_labels(sites, m$igbp[match(sites, m$site_id)]) # no letters on station panels (amendment 1)
   p <- ggplot2::ggplot(fs, ggplot2::aes(100 * share_invalid, input)) +
     ggplot2::geom_col(ggplot2::aes(fill = input), width = 0.7) +
     ggplot2::geom_text(ggplot2::aes(label = txt), hjust = -0.05, size = 2.3) +
@@ -183,11 +183,43 @@ plot_paper_validity_flips <- function(fs, meta) {
                                 expand = ggplot2::expansion(mult = c(0, 0.02))) +
     ggplot2::labs(x = "Perturbed runs (−1σ and +1σ) invalid under the etc set [%] (rsl: share failing the roughness-sublayer test)",
                   y = NULL) +
-    theme_paper() + paper_strip_markdown()
+    theme_paper() + paper_strip_markdown() + ggplot2::theme(aspect.ratio = 1)
   with_igbp_legend(p, m$igbp)
 }
 
 # --- FS5_1 ---------------------------------------------------------------------------------------------------------
+
+#' Stations labelled in a station-value panel of FS5_1 (spec 20 amendment 1)
+#'
+#' Deviation of each point from the panel's robust reference, per day / night group: the Theil-Sen line in `x`
+#' ([theil_sen()] of `R/compression.R`; `method = "trend"`) or the median of its class (`method = "median"`, `x` = class). One label per station (its
+#' point of largest |deviation|); labelled: the `k` stations of largest |deviation| and the stations in `always`.
+#'
+#' @param site_id,x,y,group Point values (`x` numeric for `trend`, class for `median`; `group` = day / night).
+#' @param method `trend` or `median`; @param k Outlying stations labelled [-]; @param always Stations always labelled.
+#' @return Character, the station id on the labelled point of each labelled station, else NA.
+paper_label_outliers <- function(site_id, x, y, group, method = c("trend", "median"), k = 3,
+                                 always = c("CH-Dav", "IT-Ren")) {
+  method <- match.arg(method)
+  dev <- rep(NA_real_, length(y))
+  for (g in unique(group)) {
+    i <- which(group == g)
+    if (method == "trend") {
+      ts <- theil_sen(x[i], y[i])
+      dev[i] <- y[i] - (ts[["intercept"]] + ts[["slope"]] * x[i])
+    } else {
+      dev[i] <- y[i] - stats::ave(y[i], x[i], FUN = function(v) stats::median(v, na.rm = TRUE))
+    }
+  }
+  a <- abs(dev)
+  a[!is.finite(a)] <- -Inf
+  best <- vapply(split(seq_along(a), site_id), function(j) j[which.max(a[j])], integer(1))
+  top <- names(sort(stats::setNames(a[best], names(best)), decreasing = TRUE))[seq_len(min(k, length(best)))]
+  lab <- rep(NA_character_, length(y))
+  sel <- best[names(best) %in% c(top, always)]
+  lab[sel] <- site_id[sel]
+  lab
+}
 
 #' FS5_1: drivers of ln(PBLHmod-clim / ERA5): binned network medians and station values, day and night
 #'
@@ -195,11 +227,14 @@ plot_paper_validity_flips <- function(fs, meta) {
 #'   `p75`, `n_sites`.
 #' @param st Station values: `site_id`, `daynight`, `median` [-], `igbp`, `sdor_max_m` [m], `zm_m` [m].
 #' @param hour_lab Axis label of the hour driver (AST or UTC, by the source of the bins).
-#' @return patchwork (2 rows x 4 panels of equal size, IGBP legend strip).
-plot_paper_drivers <- function(bins, st, hour_lab = "Apparent solar time [h]") {
+#' @param label_always Stations always labelled in panels f-h ([paper_label_outliers()]).
+#' @return patchwork (2 rows x 4 square panels, IGBP legend strip).
+plot_paper_drivers <- function(bins, st, hour_lab = "Apparent solar time [h]", label_always = c("CH-Dav", "IT-Ren")) {
   dn <- intersect(c("all", "day", "night"), unique(c(bins$daynight, st$daynight)))
-  dn_col <- c(all = style_of("paper_network", "colour", "element"), day = style_of("day", "colour", "fp_share"),
-              night = style_of("night", "colour", "fp_share"))[dn]
+  # unname(): style_of() returns a named vector, and c(day = <named>) would give "day.day" (colours lost to NA)
+  dn_col <- c(all = unname(style_of("paper_network", "colour", "element")),
+              day = unname(style_of("day", "colour", "fp_share")),
+              night = unname(style_of("night", "colour", "fp_share")))[dn]
   dn_lab <- c(all = "day and night", day = "day", night = "night")[dn]
   ref <- style_of("paper_ref", "colour", "element")
   scl <- ggplot2::scale_colour_manual(values = dn_col, labels = dn_lab, limits = dn, name = NULL)
@@ -224,39 +259,58 @@ plot_paper_drivers <- function(bins, st, hour_lab = "Apparent solar time [h]") {
     pd <- ggplot2::position_dodge(width = 0.5)
     g <- ggplot2::ggplot(d, ggplot2::aes(bin, median, colour = daynight, group = daynight)) +
       ggplot2::geom_hline(yintercept = 0, colour = ref, linewidth = 0.3) +
-      ggplot2::geom_linerange(ggplot2::aes(ymin = p25, ymax = p75), position = pd, linewidth = 0.4) +
-      ggplot2::geom_point(ggplot2::aes(shape = daynight), position = pd, size = 1.1) +
+      # show.legend = TRUE: keys for every level in every panel (the hour panel has "all" only), so that the
+      # panels' legends are identical and patchwork collects them into one
+      ggplot2::geom_linerange(ggplot2::aes(ymin = p25, ymax = p75), position = pd, linewidth = 0.4,
+                              show.legend = TRUE) +
+      ggplot2::geom_point(ggplot2::aes(shape = daynight), position = pd, size = 1.1, show.legend = TRUE) +
       scl + shp_scl + ggplot2::labs(x = xlab, y = yl, tag = tag) + theme_paper()
     if (drv == "hour") g <- g + ggplot2::scale_x_discrete(breaks = as.character(seq(0, 23, 3)))
     if (angle) g <- g + ggplot2::theme(axis.text.x = ggplot2::element_text(angle = angle, hjust = 1))
     g
   }
-  # station panels: colour = land cover (IGBP strip below the figure), shape = day / night
+  # station panels: colour = land cover (IGBP strip below the figure), shape = day / night; outlying stations labelled
+  # (amendment 1: 3 largest |deviation| from the Theil-Sen line in log10 x or the class median, plus label_always)
   cls <- style_ids("igbp", unique(st$igbp))
   igbp_scl <- ggplot2::scale_colour_manual(values = igbp_colours(cls), breaks = cls, guide = "none")
+  repel <- function(d) {
+    # unlabelled points get "" (not NA), so that ggrepel keeps them as obstacles for the labels
+    d$label[is.na(d$label)] <- ""
+    ggrepel::geom_text_repel(data = d, ggplot2::aes(label = label), size = 2, seed = 20261204, min.segment.length = 0,
+                             segment.size = 0.2, box.padding = 0.35, point.padding = 0.25, point.size = 1.2,
+                             max.overlaps = Inf, show.legend = FALSE)
+  }
   sv <- function(xvar, xlab, tag, log_x = FALSE) {
-    d <- st[is.finite(st[[xvar]]), ]
+    d <- st[is.finite(st[[xvar]]) & is.finite(st$median), ]
+    d$label <- paper_label_outliers(d$site_id, if (log_x) log10(d[[xvar]]) else d[[xvar]], d$median, d$daynight,
+                                    "trend", always = label_always)
     d$daynight <- factor(d$daynight, levels = dn)
     g <- ggplot2::ggplot(d, ggplot2::aes(.data[[xvar]], median, colour = igbp, shape = daynight)) +
       ggplot2::geom_hline(yintercept = 0, colour = ref, linewidth = 0.3) +
       ggplot2::geom_point(size = 1.2, stroke = 0.6, alpha = 0.9) +
+      repel(d) +
       ggplot2::scale_shape_manual(values = shp, labels = dn_lab, breaks = dn,
                                   name = NULL, drop = FALSE, guide = "none") +
       igbp_scl + ggplot2::labs(x = xlab, y = yl, tag = tag) + theme_paper()
     if (log_x) g <- g + ggplot2::scale_x_log10()
     g
   }
-  st$igbp_f <- factor(st$igbp, levels = cls)
-  pi <- ggplot2::ggplot(st, ggplot2::aes(igbp_f, median, colour = igbp, shape = daynight, group = daynight)) +
+  # IGBP panel: dodge (day left, night right) and a fixed jitter computed here, so that the labels sit on the points
+  d <- st[is.finite(st$median) & !is.na(st$igbp), ]
+  d$label <- paper_label_outliers(d$site_id, d$igbp, d$median, d$daynight, "median", always = label_always)
+  set.seed(20261203)
+  d$xpos <- match(d$igbp, cls) + c(all = 0, day = -0.15, night = 0.15)[d$daynight] +
+    stats::runif(nrow(d), -0.08, 0.08)
+  d$daynight <- factor(d$daynight, levels = dn)
+  pi <- ggplot2::ggplot(d, ggplot2::aes(xpos, median, colour = igbp, shape = daynight)) +
     ggplot2::geom_hline(yintercept = 0, colour = ref, linewidth = 0.3) +
-    ggplot2::geom_point(position = ggplot2::position_jitterdodge(jitter.width = 0.25, dodge.width = 0.6,
-                                                                 seed = 20261203),
-                        size = 1.2, stroke = 0.6, alpha = 0.9) +
+    ggplot2::geom_point(size = 1.2, stroke = 0.6, alpha = 0.9) +
+    repel(d) +
     ggplot2::scale_shape_manual(values = shp, labels = dn_lab, breaks = dn,
                                 name = NULL, drop = FALSE, guide = "none") +
     igbp_scl + ggplot2::labs(x = "Land cover (IGBP)", y = yl, tag = "f") + theme_paper(markdown_x = TRUE) +
-    ggplot2::scale_x_discrete(labels = stats::setNames(paste0("<span style='color:", igbp_colours(cls), "'>", cls,
-                                                              "</span>"), cls)) +
+    ggplot2::scale_x_continuous(breaks = seq_along(cls), limits = c(0.5, length(cls) + 0.5),
+                                labels = paste0("<span style='color:", igbp_colours(cls), "'>", cls, "</span>")) +
     ggplot2::theme(axis.text.x = ggtext::element_markdown(size = 6, angle = 90, vjust = 0.5, hjust = 1))
   ps <- list(
     one("cloud", "ERA5 cloud class", "a", 30),
@@ -265,9 +319,14 @@ plot_paper_drivers <- function(bins, st, hour_lab = "Apparent solar time [h]") {
     one("hour", hour_lab, "d"),
     one("season", "Season", "e"),
     pi,
-    sv("sdor_max_m", "Sub-grid orography SD [m] (max of 9 ERA5 cells)", "g", TRUE),
+    sv("sdor_max_m", "sub-grid orography SD [m]", "g", TRUE),
     sv("zm_m", "zm [m]", "h", TRUE))
-  ps <- lapply(ps, function(g) g + ggplot2::theme(axis.title.y = ggplot2::element_text(size = 7)))
+  # amendment 1: y title on the left-most panel of each row only; square panels
+  ps <- lapply(seq_along(ps), function(i) {
+    ps[[i]] + ggplot2::theme(axis.title.y = if (i %% 4 == 1) ggplot2::element_text(size = 7) else ggplot2::element_blank(),
+                             aspect.ratio = 1, plot.tag.location = "margin",
+                             plot.tag.position = "topleft")
+  })
   patchwork::wrap_plots(ps, ncol = 4, guides = "collect") & ggplot2::theme(legend.position = "bottom")
 }
 
@@ -311,7 +370,7 @@ plot_paper_alpine_drivers <- function(ft, meta) {
   b <- paper_night_scatter(ft, "x_zmh", "night p90 of zm / PBLH_ERA5 [-] (neutral and stable rows)", "ec_height_m",
                            "EC height [m]", letters_from = 3L, pair = "era5_vs_pblhmod")
   patchwork::wrap_plots(a, b, ncol = 1, heights = c(1, 1), guides = "collect") &
-    ggplot2::theme(legend.position = "right", legend.box = "vertical")
+    ggplot2::theme(legend.position = "right", legend.box = "vertical", aspect.ratio = 1)
 }
 
 #' FS10_2: row-level night TA difference ERA5 - PBLHmod against ln(PBLH ERA5 / PBLHmod)
@@ -323,7 +382,7 @@ plot_paper_row_level <- function(nr, meta) {
   m <- meta[meta$site_id %in% nr$site_id, ]
   sites <- paper_site_order(m$site_id, m$igbp)
   nr$site <- factor(nr$site_id, levels = sites)
-  sl <- paste0("**", letters[seq_along(sites)], "**   ", paper_site_labels(sites, m$igbp[match(sites, m$site_id)]))
+  sl <- paper_site_labels(sites, m$igbp[match(sites, m$site_id)]) # no letters on station panels (amendment 1)
   p <- ggplot2::ggplot(nr, ggplot2::aes(ln_h_era5_pblhmod, ta_diff_pp, colour = zm_h_era5)) +
     ggplot2::geom_hline(yintercept = 0, colour = style_of("paper_ref", "colour", "element"), linewidth = 0.3) +
     ggplot2::geom_point(size = 0.4, alpha = 0.5, stroke = 0) +
@@ -333,7 +392,7 @@ plot_paper_row_level <- function(nr, meta) {
     ggplot2::facet_wrap(~site, labeller = ggplot2::as_labeller(stats::setNames(sl, sites))) +
     ggplot2::labs(x = "ln(PBLH ERA5 / PBLHmod) [-]",
                   y = paste0("TA difference ", paper_pair_label("era5_vs_pblhmod"), " [pp]")) +
-    theme_paper() + paper_strip_markdown()
+    theme_paper() + paper_strip_markdown() + ggplot2::theme(aspect.ratio = 1)
   with_igbp_legend(p, m$igbp)
 }
 
@@ -346,7 +405,7 @@ plot_paper_night_flows <- function(wh, meta) {
   sites <- paper_site_order(m$site_id, m$igbp)
   wh$site <- factor(wh$site_id, levels = sites)
   wh$daynight <- factor(wh$daynight, levels = c("day", "night"))
-  sl <- paste0("**", letters[seq_along(sites)], "**   ", paper_site_labels(sites, m$igbp[match(sites, m$site_id)]))
+  sl <- paper_site_labels(sites, m$igbp[match(sites, m$site_id)]) # no letters on station panels (amendment 1)
   p <- ggplot2::ggplot(wh, ggplot2::aes(dir_bin, share, fill = daynight)) +
     ggplot2::geom_col(width = 30, position = "identity", alpha = 0.55, colour = style_of("paper_ref", "colour", "element"),
                       linewidth = 0.1) +
@@ -356,7 +415,7 @@ plot_paper_night_flows <- function(wh, meta) {
     ggplot2::coord_polar(start = -15 * pi / 180) +
     ggplot2::facet_wrap(~site, labeller = ggplot2::as_labeller(stats::setNames(sl, sites))) +
     ggplot2::labs(x = NULL, y = "Share of the half-hours [-]") +
-    theme_paper() + paper_strip_markdown()
+    theme_paper() + paper_strip_markdown() + ggplot2::theme(aspect.ratio = 1)
   with_igbp_legend(p, m$igbp)
 }
 
@@ -403,8 +462,8 @@ plot_paper_nee_residual <- function(nr, meta, flux = "NEE", measure = "abs", fla
   m <- meta[meta$site_id %in% x$site_id, ]
   sites <- paper_site_order(m$site_id, m$igbp)
   x$site <- factor(x$site_id, levels = sites)
-  sl <- paste0("**", c(letters, paste0(letters, letters))[seq_along(sites)], "**  ",
-               paper_site_labels(sites, m$igbp[match(sites, m$site_id)], ifelse(sites %in% flag, " ‡", "")))
+  # no letters on station panels (amendment 1)
+  sl <- paper_site_labels(sites, m$igbp[match(sites, m$site_id)], ifelse(sites %in% flag, " ‡", ""))
   s <- levels(x$source)
   p <- ggplot2::ggplot(x, ggplot2::aes(ustar_bin, diff, colour = source, shape = source)) +
     ggplot2::geom_hline(yintercept = 0, colour = style_of("paper_ref", "colour", "element"), linewidth = 0.3) +
@@ -415,7 +474,7 @@ plot_paper_nee_residual <- function(nr, meta, flux = "NEE", measure = "abs", fla
     ggplot2::facet_wrap(~site, ncol = 7, labeller = ggplot2::as_labeller(stats::setNames(sl, sites))) +
     ggplot2::labs(x = "u* / u*_threshold bin",
                   y = paste0("Median ", flux, " − RECO_NT, above minus within\nthe surface layer [µmol m-2 s-1]")) +
-    theme_paper() + paper_strip_markdown() +
+    theme_paper() + paper_strip_markdown() + ggplot2::theme(aspect.ratio = 1) +
     ggplot2::theme(axis.text.x = ggplot2::element_text(size = 5.5, angle = 45, hjust = 1))
   with_igbp_legend(p, m$igbp)
 }
@@ -444,8 +503,7 @@ plot_paper_storage_h <- function(nights, meta, min_n = 10) {
   sites <- paper_site_order(m$site_id, m$igbp)
   b$site <- factor(b$site_id, levels = sites)
   b$source <- factor(b$source, levels = src)
-  sl <- paste0("**", c(letters, paste0(letters, letters))[seq_along(sites)], "**  ",
-               paper_site_labels(sites, m$igbp[match(sites, m$site_id)]))
+  sl <- paper_site_labels(sites, m$igbp[match(sites, m$site_id)]) # no letters on station panels (amendment 1)
   p <- ggplot2::ggplot(b, ggplot2::aes(x, med, colour = source, fill = source)) +
     ggplot2::geom_hline(yintercept = 0, colour = style_of("paper_ref", "colour", "element"), linewidth = 0.3) +
     ggplot2::geom_ribbon(ggplot2::aes(ymin = q25, ymax = q75), alpha = 0.2, colour = NA) +
@@ -456,7 +514,7 @@ plot_paper_storage_h <- function(nights, meta, min_n = 10) {
     ggplot2::scale_x_log10() +
     ggplot2::facet_wrap(~site, ncol = 5, scales = "free_y", labeller = ggplot2::as_labeller(stats::setNames(sl, sites))) +
     ggplot2::labs(x = "Night median PBLH [m]", y = "Night CO2 storage accumulation [mmol m-2] (median, IQR)") +
-    theme_paper() + paper_strip_markdown()
+    theme_paper() + paper_strip_markdown() + ggplot2::theme(aspect.ratio = 1)
   with_igbp_legend(p, m$igbp)
 }
 
@@ -477,8 +535,7 @@ plot_paper_panofsky <- function(bins, meta, sites, min_n = 20) {
   xr <- range(x$x_mid, na.rm = TRUE)
   cv <- dplyr::tibble(x_mid = exp(seq(log(max(xr[1], 0.1)), log(xr[2]), length.out = 60)))
   cv$y <- (12 + 0.5 * cv$x_mid)^(1 / 3) # Panofsky et al. (1977)
-  sl <- paste0("**", c(letters, paste0(letters, letters))[seq_along(sites)], "**  ",
-               paper_site_labels(sites, m$igbp[match(sites, m$site_id)]))
+  sl <- paper_site_labels(sites, m$igbp[match(sites, m$site_id)]) # no letters on station panels (amendment 1)
   p <- ggplot2::ggplot(x, ggplot2::aes(x_mid, sv_ustar_median, colour = source, shape = source)) +
     ggplot2::geom_line(data = cv, ggplot2::aes(x_mid, y), inherit.aes = FALSE,
                        colour = style_of("paper_ref", "colour", "element"), linetype = "dashed") +
@@ -488,33 +545,79 @@ plot_paper_panofsky <- function(bins, meta, sites, min_n = 20) {
     ggplot2::scale_x_log10() +
     ggplot2::facet_wrap(~site, ncol = 6, labeller = ggplot2::as_labeller(stats::setNames(sl, sites))) +
     ggplot2::labs(x = "−PBLH / L [-]", y = "Median σv / u* [-]") +
-    theme_paper() + paper_strip_markdown()
+    theme_paper() + paper_strip_markdown() + ggplot2::theme(aspect.ratio = 1)
   with_igbp_legend(p, m$igbp)
 }
 
-#' FS11_5: spectral correction factors against zm / PBLH and -PBLH / L (unstable rows): stations and network median
+#' FS11_5 bands: spread of the station medians per bin
+#'
+#' @param scf `18_scf_h.csv` (one source); @param min_n Smallest rows of a station bin [-]; @param min_sites Smallest
+#'   stations of a band [-].
+#' @return Tibble per `x_var`, `scf_var`, `bin`: `x` [-, network bin position, else median of the station positions],
+#'   `n_sites`, `p10`, `p25`, `p75`, `p90` [-, quantiles of the station medians].
+paper_scf_bands <- function(scf, min_n = 20, min_sites = 5) {
+  s <- scf[scf$site_id != "network" & is.finite(scf$median) & is.finite(scf$n) & scf$n >= min_n, ]
+  net <- scf[scf$site_id == "network", ]
+  b <- dplyr::summarise(dplyr::group_by(s, x_var, scf_var, bin), n_sites = dplyr::n(),
+                        x_site = stats::median(x_mid, na.rm = TRUE),
+                        p10 = stats::quantile(median, 0.1, names = FALSE),
+                        p25 = stats::quantile(median, 0.25, names = FALSE),
+                        p75 = stats::quantile(median, 0.75, names = FALSE),
+                        p90 = stats::quantile(median, 0.9, names = FALSE), .groups = "drop")
+  k <- match(paste(b$x_var, b$scf_var, b$bin), paste(net$x_var, net$scf_var, net$bin))
+  b$x <- ifelse(is.finite(net$x_mid[k]), net$x_mid[k], b$x_site)
+  b <- b[b$n_sites >= min_sites & is.finite(b$x) & b$x > 0, ]
+  b[c("x_var", "scf_var", "bin", "x", "n_sites", "p10", "p25", "p75", "p90")]
+}
+
+#' FS11_5: spectral correction factors against zm / PBLH and -PBLH / L (unstable rows): network median and the spread
+#' of the station medians
+#'
+#' Spec 20 amendment 1: grey bands per bin, p25-p75 of the station medians (darker) and p10-p90 (lighter), around the
+#' network median line; an x-axis title under each column; square panels.
 #'
 #' @param scf `18_scf_h.csv`; @param source PBLH source; @param min_n Bins.
 #' @return ggplot.
 plot_paper_scf <- function(scf, source = "era5_blh_center", min_n = 20) {
-  x <- scf[scf$source == source & is.finite(scf$median) & is.finite(scf$x_mid) & scf$x_mid > 0, ]
-  x <- x[x$site_id == "network" | x$n >= min_n, ]
-  xv <- c(zm_h = "zm / PBLH [-]", h_l = "−PBLH / L [-]")
-  x$x_var <- factor(ifelse(x$x_var == "zm_h", xv[["zm_h"]], xv[["h_l"]]), levels = unname(xv))
-  vars <- unique(x$scf_var)
-  key <- as.vector(outer(unname(xv), vars, function(a, b) paste(b, "|", a)))
-  x$panel <- factor(paste(x$scf_var, "|", x$x_var), levels = key)
-  site <- x[x$site_id != "network", ]
-  net <- x[x$site_id == "network", ]
-  ggplot2::ggplot(site, ggplot2::aes(x_mid, median, group = site_id)) +
-    ggplot2::geom_line(colour = style_of("paper_ref", "colour", "element"), linewidth = 0.25, alpha = 0.6) +
-    ggplot2::geom_line(data = net, ggplot2::aes(group = 1), colour = paper_src(source), linewidth = 0.9) +
+  x <- scf[scf$source == source, ]
+  src <- paper_src(source, "label")
+  xv <- c(zm_h = paste0("zm / PBLH_", src, " [-]"), neg_h_L = paste0("−PBLH_", src, " / L [-]"))
+  xvar_lab <- function(v) factor(unname(xv[ifelse(v == "zm_h", "zm_h", "neg_h_L")]), levels = unname(xv))
+  bands <- paper_scf_bands(x, min_n)
+  net <- x[x$site_id == "network" & is.finite(x$median) & is.finite(x$x_mid) & x$x_mid > 0, ]
+  vars <- intersect(c("H_SCF_STAT", "LE_SCF_STAT", "FC_SCF_STAT"), unique(c(net$scf_var, bands$scf_var)))
+  vars <- c(vars, setdiff(unique(c(net$scf_var, bands$scf_var)), vars))
+  vlab <- stats::setNames(sub("_SCF_STAT$", "", vars), vars)
+  for (nm in c("bands", "net")) {
+    z <- get(nm)
+    z$xv <- xvar_lab(z$x_var)
+    z$sv <- factor(z$scf_var, levels = vars)
+    assign(nm, z)
+  }
+  lt <- expand.grid(xv = factor(unname(xv), levels = unname(xv)), sv = factor(vars, levels = vars))
+  lt <- lt[order(lt$sv, lt$xv), ]
+  lt$lab <- letters[seq_len(nrow(lt))]
+  # letter at the smallest x of its column (log axis: no x = 0 or -Inf)
+  xmin <- tapply(c(bands$x, net$x_mid), c(as.character(bands$xv), as.character(net$xv)), min, na.rm = TRUE)
+  lt$x <- unname(xmin[as.character(lt$xv)])
+  lt <- lt[is.finite(lt$x), ]
+  bk <- c("paper_band_p10", "paper_band_iqr")
+  ggplot2::ggplot(mapping = ggplot2::aes(x = x)) +
+    ggplot2::geom_ribbon(data = bands, ggplot2::aes(ymin = p10, ymax = p90, fill = "paper_band_p10")) +
+    ggplot2::geom_ribbon(data = bands, ggplot2::aes(ymin = p25, ymax = p75, fill = "paper_band_iqr")) +
+    ggplot2::geom_line(data = net, ggplot2::aes(x = x_mid, y = median, colour = "network"), linewidth = 0.9) +
+    ggplot2::geom_text(data = lt, ggplot2::aes(x = x, y = Inf, label = lab), inherit.aes = FALSE, hjust = -0.6,
+                       vjust = 1.4, size = 2.8, fontface = "bold") +
     ggplot2::scale_x_log10() +
-    ggplot2::facet_wrap(~panel, ncol = 2, scales = "free",
-                        labeller = ggplot2::as_labeller(paper_letters(key, sub(" \\|.*$", "", key)))) +
-    ggplot2::labs(x = paste0(xv[["zm_h"]], " (left), ", xv[["h_l"]], " (right); PBLH: ", paper_src(source, "label")),
-                  y = "Median spectral correction factor [-] (grey: stations; colour: network)") +
-    theme_paper()
+    ggplot2::facet_grid(sv ~ xv, scales = "free", switch = "x", labeller = ggplot2::labeller(sv = vlab)) +
+    ggplot2::scale_fill_manual(values = style_of(bk, "colour", "element"), breaks = bk,
+                               labels = style_of(bk, "label", "element"), name = NULL) +
+    ggplot2::scale_colour_manual(values = c(network = unname(paper_src(source))),
+                                 labels = c(network = "network (median of the station medians)"), name = NULL) +
+    ggplot2::labs(x = NULL, y = "Median spectral correction factor [-]") +
+    theme_paper() +
+    ggplot2::theme(strip.placement = "outside", strip.text.x = ggplot2::element_text(size = 7.5, hjust = 0.5),
+                   strip.text.y = ggplot2::element_text(size = 7.5, angle = -90), aspect.ratio = 1)
 }
 
 # --- Table S4.1 ----------------------------------------------------------------------------------------------------

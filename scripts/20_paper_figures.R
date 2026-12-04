@@ -100,7 +100,11 @@ status <- paper_exception_status(paper_rd(find_tab(ta_name)))
 # --- main figures ---------------------------------------------------------------------------------------------------
 draw("F1", {
   d <- meta
-  d$meas <- unname(paper_meas_class(ms, d$site_id))
+  # spec 20 amendment 1: DE-Tha drawn as a secondary station like CZ-Lnz (its SkyVUE row is `inventory`: built-in MLH
+  # not used, G 2026-11-12; the raw profiles stay a spec-14 secondary source)
+  d$meas <- unname(paper_meas_class(ms, d$site_id, as_secondary = "DE-Tha"))
+  note("F1: secondary (open grey ring): ", paste(d$site_id[d$meas %in% "meas_secondary"], collapse = ", "),
+       "; DE-Tha by rule (measured_sites.csv status inventory), CZ-Lnz by its status secondary.")
   used("F1", c(resolve_path(cfg$sites_file), resolve_path(cfg$measured_sites_file), "rnaturalearthdata::countries50"))
   save("F1", plot_paper_map(d), "F1_map", 120)
 })
@@ -112,22 +116,17 @@ draw("F2", {
 
 draw("F3", {
   ta <- tab("F3", ta_name)
-  save("F3", plot_paper_ta_joined(ta, meta, status), "F3_ta_diff", 190)
-  ex <- status[status$joined | status$separate, ]
-  for (i in seq_len(nrow(ex))) {
-    note("F3 exception ", ex$site_id[i], ": separate strata [", ex$cells_separate[i], "] -> joined [",
-         ex$cells_joined[i], "]", if (ex$night_only[i]) " (night-only, marked †)" else "")
-  }
-  gone <- status$site_id[status$separate & !status$joined]
-  new <- status$site_id[!status$separate & status$joined]
-  note("F3: exceptions lost when day and night are joined: ", if (length(gone)) paste(gone, collapse = ", ") else "none",
-       "; new: ", if (length(new)) paste(new, collapse = ", ") else "none", ".")
+  # spec 20 amendment 1: day and night as separate points; "*" on the exception points (separate strata)
+  save("F3", plot_paper_ta_daynight(ta, meta), "F3_ta_diff", 200)
+  ex <- status[status$separate, ]
+  for (i in seq_len(nrow(ex))) note("F3 exception ", ex$site_id[i], " (marked on the point): ", ex$cells_separate[i])
 })
 
 draw("F4", {
   s <- tab("F4", "16_network_uncertainty.csv")
   rows <- site_tabs("F4", "20_mc_rows_", mc_ids)
-  pairs <- c("era5_vs_pblhmod_clim", "pblhmod_clim_vs_pblhmod")
+  # spec 20 amendment 1: three solid source lines (main pair, PBLHmod-clim - PBLHmod grey, ERA5 - PBLHmod yellow)
+  pairs <- c("era5_vs_pblhmod_clim", "pblhmod_clim_vs_pblhmod", "era5_vs_pblhmod")
   if (length(rows$missing)) {
     # interim: the two exact Monte Carlo references that exist; the main pair needs the 20c rows (cluster)
     ref <- paper_mc_reference(c("era5_vs_pblhmod", "pblhmod_clim_vs_pblhmod"), NULL, s)
@@ -136,6 +135,11 @@ draw("F4", {
          "new ratio need scripts/20c_mc_rows.R on the cluster (docs/local/cluster_commands_spec20.md).")
   } else {
     ref <- paper_mc_reference(pairs, rows$data)
+  }
+  z <- ref[is.finite(ref$median) & ref$median < 0.005 & ref$stratum != "all", ]
+  for (p in unique(z$item)) {
+    note("F4: |", p, "| = 0.00 pp in ", paste(z$stratum[z$item == p], collapse = ", "),
+         ": not drawn (on the frame of the sqrt axis), stated in the legend.")
   }
   jw <- s$median[s$kind == "joint_width" & s$scope == "network" & s$stratum == "all" & s$quantity == "ta_pp" &
                    s$item == "h_pct30"]
@@ -152,36 +156,41 @@ draw("F5", {
   desc <- tab("F5", "19_site_descriptors.csv")
   t <- paper_night_drivers_table(ta, desc, meta)
   nr <- tab("F5", "19_row_level_rows_clim.csv", required = FALSE)
-  if (is.null(nr)) {
-    nr <- tab("F5", "19_row_level_rows.csv")
-    note("F5 (b): 19_row_level_rows_clim.csv missing: drawn with ERA5 - PBLHmod (spec-19 rows); cluster command in ",
-         "docs/local/cluster_commands_spec20.md.")
+  if (is.null(nr)) nr <- tab("F5", "19_row_level_rows.csv")
+  rf_sites <- c("CH-Dav", "IT-Ren", "BE-Bra")
+  rf <- paper_row_fit(nr, rf_sites)
+  if (length(miss <- setdiff(rf_sites, rf$fit$site_id))) {
+    note("F5 (c): no night rows for ", paste(miss, collapse = ", "), " in the row table: INTERIM without them; cluster ",
+         "job rows20 with --row-sites=CH-Dav,IT-Ren,BE-Bra (docs/local/cluster_commands_spec20.md).")
   }
-  rf <- paper_row_fit(nr)
+  if (rf$pair != "era5_vs_pblhmod_clim") {
+    note("F5 (c): INTERIM with ERA5 - PBLHmod (spec-19 rows); ERA5 - PBLHmod-clim needs the rows20 job.")
+  }
   for (i in seq_len(nrow(rf$fit))) {
-    note("F5 (b) ", rf$fit$site_id[i], ": R² = ", sprintf("%.2f", rf$fit$r2[i]), ", slope ",
+    note("F5 (c) ", rf$fit$site_id[i], ": R² = ", sprintf("%.2f", rf$fit$r2[i]), ", slope ",
          sprintf("%.1f", rf$fit$slope[i]), " pp per unit zm/PBLH, n = ", rf$fit$n[i], " (", rf$pair, ").")
   }
-  save("F5", plot_paper_night_drivers(t, rf, meta), "F5_night_drivers", 170)
+  note("F5: top panels square; the bottom panel spans both columns (not square).")
+  save("F5", plot_paper_night_drivers(t, rf, meta), "F5_night_drivers", 165)
 })
 
 draw("F6", {
   top <- tab("F6", "09_network_fp_topaffected.csv")
-  note("F6: the 10 % rows are selected among the footprint-valid rows (set etc), so 'removed by footprint validity' ",
-       "is empty by construction; the panel shows the filters applied after it.")
+  note("F6: category 'removed by footprint validity' dropped: the 10 % rows are selected among the footprint-valid ",
+       "rows (set etc), so it is empty by construction; the panel shows the filters applied after it. One legend ",
+       "column per panel (separate plots collected by patchwork); 'removed by data QC' heads the third column.")
   save("F6", plot_paper_topaffected(top, meta), "F6_top_affected", 190)
 })
 
 dec_long <- NULL
-draw_dec <- function(id, cases, name, lollipop = FALSE, h = 120) {
+draw_dec <- function(id, cases, name, h = 120) {
   dec <- tab(id, "11_gamma_decision.csv")
   dl <- paper_decision_long(dec, cases)
-  save(id, plot_paper_decision(dl, meta, lollipop), name, h)
+  save(id, plot_paper_decision(dl, meta, lollipop = TRUE), name, h)
 }
 draw("F7", {
-  cs <- c("era5_blh_center", "clim", "default", "gamma_med")
-  draw_dec("F7", cs, "F7_daytime_evaluation")
-  draw_dec("F7", cs, "F7_lollipop", lollipop = TRUE)
+  # spec 20 amendment 1: lollipop version only, no background bands
+  draw_dec("F7", c("era5_blh_center", "clim", "default", "gamma_med"), "F7_daytime_evaluation")
 })
 
 growth <- function(fig, ids) {
@@ -207,12 +216,28 @@ draw("F8", {
 
 draw("F9", {
   uc <- tab("F9", "18_ustar_cross.csv")
-  st <- tab("F9", "18_storage_h.csv")
   nights <- tab("F9", "18_storage_nights.csv")
   nr <- tab("F9", "18_nee_residual.csv")
-  vars <- tab("F9", "18_variables.csv")
-  note("F9: FR-Hes marked '‡' (canopy-height check still open, docs/STATUS.md).")
-  save("F9", plot_paper_flux_quality(uc, st, nights, nr, vars, meta), "F9_night_flux_quality", 230)
+  # spec 20 amendment 1: (b) and (d) from the spec-18 amendment-1 tables once the cluster rerun is back
+  ss <- tab("F9", "18_storage_share.csv", required = FALSE)
+  if (is.null(ss)) {
+    ss <- tab("F9", "18_storage_h.csv")
+    note("F9 (b): 18_storage_share.csv missing: INTERIM from the first-run 18_storage_h (median of the night ",
+         "SC / NEE ratios, no interval); the ratio of sums with 90 % night-block intervals comes with the spec-18 ",
+         "amendment-1 rerun (docs/local/cluster_commands_spec18a1.md).")
+  }
+  same <- tab("F9", "18_nee_fc_same.csv", required = FALSE)
+  if (is.null(same)) {
+    note("F9 (d): 18_nee_fc_same.csv missing: INTERIM from the first-run 18_nee_residual (NEE and FC each on its ",
+         "own rows); same-row NEE and FC come with the spec-18 amendment-1 rerun.")
+  }
+  b <- paper_storage_share_rows(ss)
+  d <- paper_flux_residual_rows(nr, same)
+  note("F9: one station order for a, b and d (share of night half-hours above the surface layer, highest on top); ",
+       "stations without a value left out of b (", length(unique(b$site_id)), " stations) and d (",
+       length(unique(d$site_id)), "; NEE without a storage profile in the lighter tone). Not square: station axes ",
+       "of up to 39 rows. FR-Hes marked '‡' (canopy-height check still open, docs/STATUS.md).")
+  save("F9", plot_paper_flux_quality(uc, b, nights, d, meta), "F9_night_flux_quality", 230)
 })
 
 # --- supplement -----------------------------------------------------------------------------------------------------
@@ -290,11 +315,17 @@ draw("FS5_1", {
     }
   }
   pr <- paper_site_labels(st$site_id, st$igbp) # validates the classes
+  if (!any(b$driver == "season" & b$daynight %in% c("day", "night"))) {
+    note("FS5_1 (e): season not split by day and night (needs the 20b tables): INTERIM.")
+  }
+  note("FS5_1 caption: (g) sub-grid orography SD = max of the 9 ERA5 cells around the station; (f-h) labelled: the 3 ",
+       "stations of largest |deviation| from the class median (f) or the Theil-Sen line in log10 x (g, h), plus CH-Dav ",
+       "and IT-Ren.")
   save("FS5_1", with_igbp_legend(plot_paper_drivers(net, st, hour_lab), meta$igbp), "FS5_1_drivers", 130)
 })
 draw("FS6_1", {
   gg <- growth("FS6_1", meas_ids)
-  save("FS6_1", plot_paper_growth(gg$g, meas_ids, meta), "FS6_1_growth_all", 290)
+  save("FS6_1", plot_paper_growth(gg$g, meas_ids, meta, panel_letters = FALSE), "FS6_1_growth_all", 290)
 })
 draw("FS9_1", {
   save("FS9_1", plot_paper_gamma_ratio(tab("FS9_1", "17_gamma_ratio_vs_height.csv")), "FS9_1_gamma_ec_ratio", 110,
@@ -317,19 +348,19 @@ draw("FS11_1", {
        "FS11_1_sl_share", 190)
 })
 draw("FS11_2", {
-  save("FS11_2", plot_paper_nee_residual(tab("FS11_2", "18_nee_residual.csv"), meta), "FS11_2_nee_residual", 230)
+  save("FS11_2", plot_paper_nee_residual(tab("FS11_2", "18_nee_residual.csv"), meta), "FS11_2_nee_residual", 165)
 })
 draw("FS11_3", {
-  save("FS11_3", plot_paper_storage_h(tab("FS11_3", "18_storage_nights.csv"), meta), "FS11_3_storage_pblh", 200)
+  save("FS11_3", plot_paper_storage_h(tab("FS11_3", "18_storage_nights.csv"), meta), "FS11_3_storage_pblh", 180)
 })
 draw("FS11_4", {
-  note("FS11_4: drawn from the current 18_panofsky_bins (the spec-18 Panofsky rework is not merged yet).")
+  note("FS11_4: drawn from the first-run 18_panofsky_bins (spec 18 amendment 1 adds 18_panofsky_v2_bins with the cluster rerun; figure 18_panofsky_v2 of 18b).")
   save("FS11_4", plot_paper_panofsky(tab("FS11_4", "18_panofsky_bins.csv"), meta,
                                      c("FR-Gri", "CH-Dav", "FI-Hyy", "BE-Bra", "DE-Tha", "IT-Ren")),
        "FS11_4_panofsky", 90)
 })
 draw("FS11_5", {
-  save("FS11_5", plot_paper_scf(tab("FS11_5", "18_scf_h.csv")), "FS11_5_scf", 150)
+  save("FS11_5", plot_paper_scf(tab("FS11_5", "18_scf_h.csv")), "FS11_5_scf", 190, width_mm = 130)
 })
 draw("TS4_1", {
   t <- paper_table_s41(tab("TS4_1", ta_name), tab("TS4_1", "09_network_fp_fetch.csv"))

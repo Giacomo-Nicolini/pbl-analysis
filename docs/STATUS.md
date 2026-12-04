@@ -21,6 +21,20 @@ not drawn); F5 (b) shows ERA5 − PBLHmod (needs `19a --rows-out`); FS6_1 uses t
 branch yet); FR-Hes marked ‡ in F9 / FS11_2 (canopy-height check open); IGBP and pair colours are placeholders.
 F3: no spec-15 exception is lost or gained when day and night are joined (CH-Dav, IT-Ren, DE-Tha stay).
 
+**Spec 20 amendment 1 (G's review 2026-12-04; branch `spec-20-amendment-1`): figures redrawn into
+`output/figures/paper_a1/`** (`--figures=output/figures/paper_a1`; the v1 folder untouched). Theme without grid lines
+and strip fill, square panels in multi-row figures (not F5 c, F9), no letters on station panels, pair colours swapped,
+IGBP CRO light green / WET cornflower (min CIEDE2000 15.1 normal, 13.0 protan, 14.2 deutan, 10.6 tritan; CRO and WET
+text contrast < 3; ERA5 − PBLHmod yellow and CRO merge for protan / deutan, 0.8 / 3.7). F1 DE-Tha secondary; F2 by
+the "all" median; F3 day / night points; F4 three lines, 0.00 pp references named in the legend; F5 one bottom panel
+with CH-Dav, IT-Ren, BE-Bra; F6 one legend column per panel; F7 / FS3_2 lollipop only; F9 one station order (panel a),
+(b) ratio of sums with interval, (d) NEE and FC on the same rows; FS5_1 outlier labels; FS11_5 bands. The spec-20
+cluster tables (`data/cluster_spec20/tables/`, 60 files: 20b, 20c, rows20 with BE-Bra, growth) are used: F4 has the
+main-pair line (ERA5 − PBLHmod-clim reference 0.22 pp overall, 0.075 of the joint 1σ), F5 (c) ERA5 − PBLHmod-clim
+(R² 0.90 CH-Dav, 0.83 IT-Ren, 0.45 BE-Bra), FS4_4, FS5_1 and FS6_1 final. **Still interim, all waiting for the
+spec-18 amendment-1 rerun**: F9 (b) and (d) (first-run `18_sc_share` / `18_nee_residual`), FS11_4 (first-run
+Panofsky bins). Full run: `--from-tables=data/cluster_spec20/tables,data/analysis-v1/tables,data/cluster_spec17/tables,data/cluster_spec18/tables,data/cluster_spec19/tables,output/tables`.
+
 **Spec 18 amendment 1 (branch `spec-18-amendment-1`, 2026-12-04): local test done (BE-Bra, FI-Hyy, FR-Gri, CH-Dav;
 `output/spec18a1/`), cluster run pending G's go** (`docs/local/cluster_commands_spec18a1.md`; ≈ 2 CPU-hours, ≈ 3 with
 a factor 1.5; the permutation null ≈ 0.4–0.6 of them). Local results:

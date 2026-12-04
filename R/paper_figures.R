@@ -45,13 +45,15 @@ paper_src <- function(ids, what = "colour") style_of(ids, what, "paper_source")
 #'
 #' @param ms Measured-site table ([read_measured_sites()]: `icos_site`, `method_class`, `status`).
 #' @param ids Stations [character].
+#' @param as_secondary Stations drawn as secondary although their row is not `secondary` (spec 20 amendment 1: DE-Tha,
+#'   SkyVUE built-in MLH set to `inventory` but kept as a secondary source of spec 14) [character].
 #' @return Named character (names = `ids`): `meas_aerosol`, `meas_turbulence`, `meas_secondary` or `NA`.
-paper_meas_class <- function(ms, ids) {
+paper_meas_class <- function(ms, ids, as_secondary = character()) {
   vapply(ids, function(s) {
     x <- ms[ms$icos_site == s, ]
     u <- x[x$status %in% "used", ]
     if (nrow(u)) return(paste0("meas_", u$method_class[1]))
-    if (any(x$status %in% "secondary")) return("meas_secondary")
+    if (any(x$status %in% "secondary") || s %in% as_secondary) return("meas_secondary")
     NA_character_
   }, character(1))
 }
@@ -133,8 +135,9 @@ plot_paper_logratio <- function(d, meta) {
   regs <- c("all", "stable", "unstable_diag", "convective")
   rlab <- c(all = "all", stable = "stable", unstable_diag = "unstable", convective = "convective")
   d <- d[d$regime %in% regs & d$site_id %in% meta$site_id, ]
+  # amendment 1: by the median of the "all" case only, highest on top
   o <- d[d$source == "pblhmod_default" & d$regime == "all", ]
-  ord <- paper_site_order(meta$site_id, meta$igbp, o$median[match(meta$site_id, o$site_id)])
+  ord <- paper_value_order(meta$site_id, o$median[match(meta$site_id, o$site_id)])
   src <- c("pblhmod_default", "pblhmod_clim")
   off <- c(pblhmod_default = 0.17, pblhmod_clim = -0.17)
   d$y <- paper_y(d$site_id, ord) + off[d$source]
@@ -183,35 +186,47 @@ paper_exception_status <- function(ta, pair = "era5_vs_pblhmod_clim", set = "etc
                 cells_joined = vapply(ids, cells, "", z = joi, USE.NAMES = FALSE))
 }
 
-#' F3: TA difference ERA5 - PBLHmod-clim per station, day and night joined, three zm/L classes
+#' F3: TA difference ERA5 - PBLHmod-clim per station, day and night as separate points, three zm/L classes
 #'
-#' @param ta `09_network_fp_target_area.csv`; @param meta Station metadata; @param status [paper_exception_status()].
-#' @param pair,set,subset Rows shown; @param threshold Exception threshold [pp] (dashed lines).
+#' Spec 20 amendment 1: per station a day point (open) and a night point (filled) with their p10-p90 bars, dodged
+#' vertically, in the main-pair colour; network (pooled) rows at the bottom; "*" beside the point of an exception
+#' (spec-15 rule on that stratum: |p10| or |p90| > `threshold` with n >= `min_n`).
+#'
+#' @param ta `09_network_fp_target_area.csv`; @param meta Station metadata.
+#' @param pair,set,subset Rows shown; @param threshold Exception threshold [pp] (dashed lines); @param min_n [-].
 #' @return patchwork.
-plot_paper_ta_joined <- function(ta, meta, status, pair = "era5_vs_pblhmod_clim", set = "etc",
-                                 subset = "valid_qc_used", threshold = 5) {
+plot_paper_ta_daynight <- function(ta, meta, pair = "era5_vs_pblhmod_clim", set = "etc", subset = "valid_qc_used",
+                                   threshold = 5, min_n = 50) {
+  regs <- c("unstable", "neutral", "stable")
   d <- ta[ta$scope %in% c("site", "network_pooled") & ta$pair == pair & ta$set == set & ta$subset == subset &
-            ta$daynight == "all" & ta$regime %in% c("unstable", "neutral", "stable"), ]
+            ta$daynight %in% c("day", "night") & ta$regime %in% regs, ]
   d$site_id[d$scope == "network_pooled"] <- "network"
   d <- d[d$site_id %in% c(meta$site_id, "network"), ]
   a <- ta[ta$scope == "site" & ta$pair == pair & ta$set == set & ta$subset == subset & ta$regime == "all" &
             ta$daynight == "all", ]
   ord <- c(paper_site_order(meta$site_id, meta$igbp, a$median_pp[match(meta$site_id, a$site_id)]), "network")
-  sfx <- stats::setNames(paste0(ifelse(status$joined, " *", ""), ifelse(status$night_only, " †", "")), status$site_id)
-  regs <- c("unstable", "neutral", "stable")
   d$regime <- factor(d$regime, levels = regs)
-  d$y <- paper_y(d$site_id, ord)
+  d$y <- paper_y(d$site_id, ord) + ifelse(d$daynight == "day", 0.18, -0.18)
+  d$daynight <- factor(d$daynight, levels = c("day", "night"))
+  d$ex <- d$scope == "site" & d$n >= min_n & (abs(d$p10_pp) > threshold | abs(d$p90_pp) > threshold)
   col <- pair_colours()[[pair]]
   ref <- style_of("paper_ref", "colour", "element")
+  dn <- c("day", "night")
   p <- ggplot2::ggplot(d, ggplot2::aes(median_pp, y)) +
     ggplot2::geom_vline(xintercept = 0, colour = ref, linewidth = 0.3) +
     ggplot2::geom_vline(xintercept = c(-threshold, threshold), colour = ref, linewidth = 0.3, linetype = "dashed") +
-    ggplot2::geom_errorbar(ggplot2::aes(xmin = p10_pp, xmax = p90_pp), width = 0, linewidth = 0.4, colour = col,
-                           orientation = "y") +
-    ggplot2::geom_point(size = 1.2, colour = col) +
+    ggplot2::geom_errorbar(ggplot2::aes(xmin = p10_pp, xmax = p90_pp), width = 0, linewidth = 0.35, colour = col,
+                           orientation = "y", na.rm = TRUE) +
+    ggplot2::geom_point(ggplot2::aes(shape = daynight), size = 1.1, stroke = 0.5, colour = col,
+                        fill = style_of("paper_sea", "colour", "element"), na.rm = TRUE) +
+    ggplot2::geom_text(data = d[d$ex, ], ggplot2::aes(x = p90_pp, label = "*"), hjust = -0.4, vjust = 0.75, size = 2.8,
+                       na.rm = TRUE) +
     ggplot2::facet_wrap(~regime, nrow = 1, labeller = ggplot2::as_labeller(paper_letters(regs))) +
-    paper_station_scale(ord, paper_axis_labels(ord, meta, sfx)) +
+    paper_station_scale(ord, paper_axis_labels(ord, meta)) +
+    ggplot2::scale_shape_manual(values = style_of(dn, "shape", "paper_daynight"),
+                                labels = style_of(dn, "label", "paper_daynight"), name = NULL) +
     ggplot2::labs(x = paste0("TA difference ", paper_pair_label(pair), " [pp] (median, p10-p90)"), y = NULL) +
+    ggplot2::guides(shape = ggplot2::guide_legend(override.aes = list(size = 1.8))) +
     theme_paper(markdown_y = TRUE)
   with_igbp_legend(p, meta$igbp)
 }
@@ -253,8 +268,10 @@ paper_mc_reference <- function(pairs, rows = NULL, s = NULL, quantity = "ta_pp")
 #'
 #' @param s `16_network_uncertainty.csv` (site and network rows); @param ref [paper_mc_reference()].
 #' @param rsl_off Inputs taken from the runs without the e_rsl test (spec 16 amendment 1).
+#' @param zero_pp References below this value are not drawn (they sit on the frame of the sqrt axis) and are named in
+#'   the legend as "0.00 pp" with their panels [pp].
 #' @return ggplot.
-plot_paper_mc_ranking <- function(s, ref, rsl_off = c("hc", "z0f")) {
+plot_paper_mc_ranking <- function(s, ref, rsl_off = c("hc", "z0f"), zero_pp = 0.005) {
   d <- s[s$kind == "oat_1sigma" & s$quantity == "ta_pp", ]
   have <- rsl_off[paste0(rsl_off, "|rsl_off") %in% d$item]
   d <- d[!d$item %in% have, ]
@@ -278,6 +295,14 @@ plot_paper_mc_ranking <- function(s, ref, rsl_off = c("hc", "z0f")) {
   site$panel <- d_key(site)
   net$panel <- d_key(net)
   ref$panel <- d_key(ref)
+  # amendment 1: a reference at 0.00 pp (sqrt axis: on the frame) is stated in the legend instead of drawn
+  zero <- ref$median < zero_pp
+  zl <- vapply(pr, function(p) {
+    z <- ref$panel[ref$item == p & zero]
+    if (!length(z)) return("")
+    paste0(" (0.00 pp: ", paste(sub("^[a-z]   ", "", strips[sort(unique(as.character(z)))]), collapse = ", "), ")")
+  }, character(1))
+  ref <- ref[!zero, ]
   ref$item <- factor(ref$item, levels = pr)
   ggplot2::ggplot(mapping = ggplot2::aes(y = item)) +
     ggplot2::geom_vline(data = ref, ggplot2::aes(xintercept = median, colour = item), linewidth = 0.7,
@@ -290,14 +315,15 @@ plot_paper_mc_ranking <- function(s, ref, rsl_off = c("hc", "z0f")) {
                         show.legend = FALSE) +
     ggplot2::facet_wrap(~panel, nrow = 2, labeller = ggplot2::as_labeller(strips)) +
     ggplot2::scale_colour_manual(values = c(style_of(ids, "colour", "mc_input"), pair_colours()[pr]), breaks = pr,
-                                 labels = paste0("PBLH source: |", paper_pair_label(pr), "|"), name = NULL) +
+                                 limits = c(ids, pr), labels = paste0("PBLH source: |", paper_pair_label(pr), "|", zl),
+                                 name = NULL) +
     ggplot2::scale_y_discrete(labels = labs) +
     ggplot2::scale_x_continuous(trans = "sqrt", expand = ggplot2::expansion(mult = c(0.03, 0.05))) +
     ggplot2::labs(x = "1σ effect on the target-area fraction [pp] (sites: grey; network: median and IQR over sites)",
                   y = NULL) +
-    ggplot2::guides(colour = ggplot2::guide_legend(override.aes = list(linewidth = 0.9), nrow = 1)) +
+    ggplot2::guides(colour = ggplot2::guide_legend(override.aes = list(linewidth = 0.9), ncol = 1)) +
     theme_paper() +
-    ggplot2::theme(legend.key.width = ggplot2::unit(1.6, "lines"))
+    ggplot2::theme(legend.key.width = ggplot2::unit(1.6, "lines"), aspect.ratio = 1)
 }
 
 # --- F5 ------------------------------------------------------------------------------------------------------------
@@ -372,7 +398,7 @@ paper_night_scatter <- function(t, xvar, xlab, sizevar, size_name, threshold = 5
 #' @param sites Stations shown.
 #' @return List: `rows` (`site_id`, `x` [-, zm / PBLH ERA5], `y` [pp]), `fit` (`site_id`, `n`, `r2`, `slope`,
 #'   `intercept`), `pair` (pair of `y`: `era5_vs_pblhmod_clim` if `ta_diff_clim_pp` has values, else `era5_vs_pblhmod`).
-paper_row_fit <- function(nr, sites = c("CH-Dav", "IT-Ren")) {
+paper_row_fit <- function(nr, sites = c("CH-Dav", "IT-Ren", "BE-Bra")) {
   use_clim <- "ta_diff_clim_pp" %in% names(nr) && any(is.finite(nr$ta_diff_clim_pp))
   y <- if (use_clim) nr$ta_diff_clim_pp else nr$ta_diff_pp
   r <- dplyr::tibble(site_id = nr$site_id, x = nr$zm_h_era5, y = y)
@@ -387,35 +413,50 @@ paper_row_fit <- function(nr, sites = c("CH-Dav", "IT-Ren")) {
   list(rows = r, fit = fit, pair = if (use_clim) "era5_vs_pblhmod_clim" else "era5_vs_pblhmod")
 }
 
-#' F5: night drivers of the footprint difference (a) across the network, (b) row level at two alpine stations
+#' F5 (c): night TA difference against zm / PBLH_ERA5, one panel, grey rows and one linear fit per station
 #'
-#' @param t [paper_night_drivers_table()]; @param rf [paper_row_fit()]; @param meta Station metadata.
-#' @return patchwork (two rows of equal panel height).
-plot_paper_night_drivers <- function(t, rf, meta) {
-  a <- paper_night_scatter(t, "x", "night p90 of zm / PBLH_ERA5 [-] (neutral and stable rows)", "ec_height_m",
-                           "EC height [m]")
+#' Spec 20 amendment 1: points grey; fits told apart by line type and IGBP colour; R² and n per station in the legend.
+#'
+#' @param rf [paper_row_fit()]; @param meta Station metadata; @param letter Panel letter.
+#' @return ggplot.
+paper_row_fit_panel <- function(rf, meta, letter = "c") {
   r <- rf$rows
-  sites <- unique(r$site_id)
-  r$panel <- factor(r$site_id, levels = sites)
   f <- rf$fit
-  f$panel <- factor(f$site_id, levels = sites)
-  f$lab <- sprintf("R² = %.2f\nn = %d", f$r2, f$n)
+  sites <- f$site_id
   xr <- tapply(r$x, r$site_id, range)
   ln <- dplyr::bind_rows(lapply(seq_len(nrow(f)), function(i) {
     x <- seq(xr[[f$site_id[i]]][1], xr[[f$site_id[i]]][2], length.out = 50)
-    dplyr::tibble(panel = f$panel[i], x = x, y = f$intercept[i] + f$slope[i] * x)
+    dplyr::tibble(site_id = f$site_id[i], x = x, y = f$intercept[i] + f$slope[i] * x)
   }))
-  col <- pair_colours()[[rf$pair]]
-  b <- ggplot2::ggplot(r, ggplot2::aes(x, y)) +
+  ln$site_id <- factor(ln$site_id, levels = sites)
+  lab <- stats::setNames(sprintf("%s: R² = %.2f, n = %d", f$site_id, f$r2, f$n), sites)
+  col <- stats::setNames(igbp_colours(meta$igbp)[meta$igbp[match(sites, meta$site_id)]], sites)
+  lt <- stats::setNames(c("solid", "42", "12", "22")[seq_along(sites)], sites)
+  r$panel <- paste0(letter, "   night half-hours")
+  ggplot2::ggplot(r, ggplot2::aes(x, y)) +
     ggplot2::geom_hline(yintercept = 0, colour = style_of("paper_ref", "colour", "element"), linewidth = 0.3) +
-    ggplot2::geom_point(size = 0.5, alpha = 0.35, colour = style_of("paper_network", "colour", "element"),
-                        stroke = 0) +
-    ggplot2::geom_line(data = ln, colour = col, linewidth = 0.9) +
-    ggplot2::geom_text(data = f, ggplot2::aes(x = Inf, y = Inf, label = lab), hjust = 1.1, vjust = 1.2, size = 2.4) +
-    ggplot2::facet_wrap(~panel, scales = "free_x", labeller = ggplot2::as_labeller(
-      paper_letters(sites, paste(sites, "(night rows)"), start = 3L))) +
+    ggplot2::geom_point(size = 2, alpha = 0.12, colour = style_of("paper_rows", "colour", "element"), stroke = 0) +
+    ggplot2::geom_line(data = ln, ggplot2::aes(colour = site_id, linetype = site_id), linewidth = 0.9) +
+    ggplot2::facet_wrap(~panel) +
+    ggplot2::scale_colour_manual(values = col, labels = lab, breaks = sites, name = NULL) +
+    ggplot2::scale_linetype_manual(values = lt, labels = lab, breaks = sites, name = NULL) +
     ggplot2::labs(x = "zm / PBLH_ERA5 [-]", y = paste0("TA difference\n", paper_pair_label(rf$pair), " [pp]")) +
-    theme_paper()
+    ggplot2::guides(colour = ggplot2::guide_legend(ncol = 1, override.aes = list(linewidth = 0.7)),
+                    linetype = ggplot2::guide_legend(ncol = 1)) +
+    theme_paper() +
+    ggplot2::theme(legend.key.width = ggplot2::unit(2, "lines"))
+}
+
+#' F5: night drivers of the footprint difference (a, b) across the network, (c) row level at three stations
+#'
+#' Top row square panels; the bottom panel is as wide as the two above (not square).
+#'
+#' @param t [paper_night_drivers_table()]; @param rf [paper_row_fit()]; @param meta Station metadata.
+#' @return patchwork.
+plot_paper_night_drivers <- function(t, rf, meta) {
+  a <- paper_night_scatter(t, "x", "night p90 of zm / PBLH_ERA5 [-] (neutral and stable rows)", "ec_height_m",
+                           "EC height [m]") + ggplot2::theme(aspect.ratio = 1)
+  b <- paper_row_fit_panel(rf, meta)
   patchwork::wrap_plots(a, b, ncol = 1, heights = c(1, 1), guides = "collect") &
     ggplot2::theme(legend.position = "right", legend.box = "vertical")
 }
@@ -449,24 +490,33 @@ plot_paper_topaffected <- function(top, meta, pair = "era5_vs_pblhmod_clim", set
                   share = d$share_removed_by_qc_or_used - d$share_removed_by_qc),
     dplyr::tibble(row = d$row, panel = "filt", cat = "removed_qc_paper", share = d$share_removed_by_qc))
   long$y <- paper_y(long$row, ord)
-  long$panel <- factor(long$panel, levels = pn)
-  c1 <- c("zl_unstable", "zl_neutral", "zl_stable", "day", "night")
-  c2 <- style_ids("fp_share_paper")
-  cats <- c(c1, c2)
-  cols <- c(style_of(c1, "colour", "fp_share"), style_of(c2, "colour", "fp_share_paper"))
-  labs <- c(style_of(c1, "label", "fp_share"), style_of(c2, "label", "fp_share_paper"))
-  long$cat <- factor(long$cat, levels = rev(cats))
-  p <- ggplot2::ggplot(long, ggplot2::aes(100 * share, y, fill = cat)) +
-    ggplot2::geom_col(width = 0.75, orientation = "y") +
-    ggplot2::facet_wrap(~panel, nrow = 1, labeller = ggplot2::as_labeller(paper_letters(pn, pl[pn]))) +
-    paper_station_scale(ord, paper_axis_labels(ord, meta)) +
-    ggplot2::scale_fill_manual(values = cols, labels = labs, breaks = cats, name = NULL) +
-    ggplot2::scale_x_continuous(expand = c(0, 0)) +
-    ggplot2::labs(x = paste0("Share of the 10 % half-hours with the largest |TA difference ", paper_pair_label(pair),
-                             "| [%]"), y = NULL) +
-    ggplot2::guides(fill = ggplot2::guide_legend(nrow = 3, byrow = FALSE)) +
-    theme_paper(markdown_y = TRUE) +
-    ggplot2::theme(panel.spacing.x = ggplot2::unit(0.9, "lines"))
+  # amendment 1: one plot (and one legend column) per panel, collected side by side under the panels
+  grp <- list(stab = list(ids = c("zl_unstable", "zl_neutral", "zl_stable"), g = "fp_share"),
+              dn = list(ids = c("day", "night"), g = "fp_share"),
+              filt = list(ids = style_ids("fp_share_paper"), g = "fp_share_paper"))
+  lab_x <- paste0("Share of the 10 % half-hours with the largest |TA difference ", paper_pair_label(pair), "| [%]")
+  ps <- lapply(seq_along(pn), function(i) {
+    k <- pn[i]
+    z <- long[long$panel == k, ]
+    cats <- grp[[k]]$ids
+    z$cat <- factor(z$cat, levels = rev(cats))
+    z$strip <- paper_letters(k, pl[[k]], start = i)
+    g <- ggplot2::ggplot(z, ggplot2::aes(100 * share, y, fill = cat)) +
+      ggplot2::geom_col(width = 0.75, orientation = "y") +
+      ggplot2::facet_wrap(~strip) +
+      paper_station_scale(ord, paper_axis_labels(ord, meta)) +
+      ggplot2::scale_fill_manual(values = style_of(cats, "colour", grp[[k]]$g), breaks = cats,
+                                 labels = style_of(cats, "label", grp[[k]]$g), name = NULL) +
+      ggplot2::scale_x_continuous(expand = c(0, 0)) +
+      ggplot2::labs(x = if (i == 2) lab_x else NULL, y = NULL) +
+      ggplot2::guides(fill = ggplot2::guide_legend(ncol = 1)) +
+      theme_paper(markdown_y = TRUE)
+    if (i > 1) g <- g + ggplot2::theme(axis.text.y = ggplot2::element_blank(), axis.ticks.y = ggplot2::element_blank())
+    if (i < length(pn)) g <- g + ggplot2::theme(plot.margin = ggplot2::margin(2, 9, 2, 2))
+    g
+  })
+  p <- patchwork::wrap_plots(ps, nrow = 1, guides = "collect") &
+    ggplot2::theme(legend.position = "bottom", legend.justification = "left")
   with_igbp_legend(p, meta$igbp)
 }
 
@@ -485,12 +535,15 @@ paper_decision_long <- function(dec, cases) {
   }))
 }
 
-#' F7 / FS3_2: daytime evaluation against the measured PBLH, sources in a fixed order within zebra station bands
+#' F7 / FS3_2: daytime evaluation against the measured PBLH, sources in a fixed order within each station
+#'
+#' Spec 20 amendment 1: lollipop version only (thin light-grey segment from 0 under the 95 % bars), no background
+#' bands.
 #'
 #' @param dl [paper_decision_long()]; @param meta Station metadata; @param lollipop Thin grey segment from 0 to each
 #'   median, under the 95 % intervals [logical].
 #' @return patchwork.
-plot_paper_decision <- function(dl, meta, lollipop = FALSE) {
+plot_paper_decision <- function(dl, meta, lollipop = TRUE) {
   cs <- style_ids("paper_gamma_case", unique(dl$case))
   m <- meta[meta$site_id %in% dl$site_id, ]
   o <- dl[dl$case == "era5_blh_center", ]
@@ -498,12 +551,8 @@ plot_paper_decision <- function(dl, meta, lollipop = FALSE) {
   off <- seq(0.3, -0.3, length.out = length(cs))
   dl$y <- paper_y(dl$site_id, ord) + off[match(dl$case, cs)]
   dl$case <- factor(dl$case, levels = cs)
-  n <- length(ord)
-  zb <- dplyr::tibble(ymin = seq_len(n) - 0.5, ymax = seq_len(n) + 0.5)[seq(1, n, by = 2), ]
   ref <- style_of("paper_ref", "colour", "element")
   p <- ggplot2::ggplot(dl, ggplot2::aes(mlr, y, colour = case, shape = case)) +
-    ggplot2::geom_rect(data = zb, ggplot2::aes(xmin = -Inf, xmax = Inf, ymin = ymin, ymax = ymax),
-                       fill = style_of("paper_zebra", "colour", "element"), inherit.aes = FALSE) +
     ggplot2::geom_vline(xintercept = 0, colour = ref, linewidth = 0.3)
   if (lollipop) {
     p <- p + ggplot2::geom_segment(ggplot2::aes(x = 0, xend = mlr, yend = y),
@@ -521,8 +570,7 @@ plot_paper_decision <- function(dl, meta, lollipop = FALSE) {
                                 labels = style_of(cs, "label", "paper_gamma_case"), breaks = cs, name = NULL) +
     ggplot2::labs(x = "Median ln(PBLH / measured PBLH) [-] (day-block bootstrap 95 % interval)", y = NULL) +
     ggplot2::guides(colour = ggplot2::guide_legend(ncol = 2), shape = ggplot2::guide_legend(ncol = 2)) +
-    theme_paper(markdown_y = TRUE) +
-    ggplot2::theme(panel.grid.major.y = ggplot2::element_blank())
+    theme_paper(markdown_y = TRUE)
   with_igbp_legend(p, m$igbp)
 }
 
@@ -561,8 +609,10 @@ paper_growth_table <- function(x, min_n = 10) {
 #'
 #' @param g [paper_growth_table()]; @param sites Stations (row order); @param meta Station metadata.
 #' @param window Comparable window of the aerosol sources [h, apparent solar time].
+#' @param panel_letters Panel letters in the corners [logical]: `TRUE` for F8 (kept as is), `FALSE` for FS6_1 (spec 20
+#'   amendment 1: panels titled by station carry no letter).
 #' @return ggplot.
-plot_paper_growth <- function(g, sites, meta, window = c(10, 16)) {
+plot_paper_growth <- function(g, sites, meta, window = c(10, 16), panel_letters = TRUE) {
   g <- g[g$site_id %in% sites, ]
   srcs <- style_ids("paper_source", unique(g$source))
   g$source <- factor(g$source, levels = srcs)
@@ -603,9 +653,11 @@ plot_paper_growth <- function(g, sites, meta, window = c(10, 16)) {
       ggplot2::scale_alpha_manual(values = c(`1` = 0.9, `3` = 0.35), name = "Cloudnet: share of usable half-hours",
                                   labels = c(`1` = "censored below z_min (qc 1)", `3` = "lower bound (qc 3)"))
   }
+  if (panel_letters) {
+    p <- p + ggplot2::geom_text(data = pan, ggplot2::aes(x = -Inf, y = Inf, label = lab), inherit.aes = FALSE,
+                                hjust = -0.5, vjust = 1.4, size = 2.8, fontface = "bold")
+  }
   p +
-    ggplot2::geom_text(data = pan, ggplot2::aes(x = -Inf, y = Inf, label = lab), inherit.aes = FALSE, hjust = -0.5,
-                       vjust = 1.4, size = 2.8, fontface = "bold") +
     ggplot2::facet_grid(site ~ season, scales = "free_y",
                         labeller = ggplot2::labeller(site = ggplot2::as_labeller(lab_site))) +
     ggplot2::scale_colour_manual(values = paper_src(srcs), labels = paper_src(srcs, "label"), name = NULL) +
@@ -619,61 +671,134 @@ plot_paper_growth <- function(g, sites, meta, window = c(10, 16)) {
 
 # --- F9 ------------------------------------------------------------------------------------------------------------
 
+#' F9 (b) rows: storage share of the night NEE within and above the surface layer
+#'
+#' @param x `18_storage_share.csv` (spec 18 amendment 1 B: ratio of sums Σ SC / Σ NEE on the u*-passed night rows,
+#'   90 % night-block bootstrap interval) or, interim, `18_storage_h.csv` (first run: median of the night ratios, no
+#'   interval).
+#' @param source PBLH source; @param sites Stations kept.
+#' @return Tibble: `site_id`, `cls` (`within`, `above`), `value`, `lo`, `hi` [-, fraction; `lo`, `hi` NA in the
+#'   interim table], `kind` (`ratio_of_sums` or `median_of_ratios`).
+paper_storage_share_rows <- function(x, source = "era5_blh_center", sites = NULL) {
+  cls <- c(zm_h_le_0.1 = "within", zm_h_gt_0.1 = "above")
+  if ("share" %in% names(x)) {
+    x <- x[x$source == source & x$row_set == "ustar_passed" & x$zm_h_class %in% names(cls) & x$site_id != "network", ]
+    out <- dplyr::tibble(site_id = x$site_id, cls = unname(cls[x$zm_h_class]), value = x$share, lo = x$lo90,
+                         hi = x$hi90, kind = "ratio_of_sums")
+  } else {
+    x <- x[x$part == "sc_share" & x$source == source & x$stratum %in% names(cls), ]
+    out <- dplyr::tibble(site_id = x$site_id, cls = unname(cls[x$stratum]), value = x$value, lo = NA_real_,
+                         hi = NA_real_, kind = "median_of_ratios")
+  }
+  if (!is.null(sites)) out <- out[out$site_id %in% sites, ]
+  out[is.finite(out$value), ]
+}
+
+#' F9 (d) rows: NEE - RECO_NT and FC - RECO_NT, above minus within the surface layer
+#'
+#' Profile stations: NEE and FC side by side; from `18_nee_fc_same.csv` (spec 18 amendment 1 C: same rows, joint
+#' bootstrap) or, interim, from `18_nee_residual.csv` (first run: each flux on its own rows). Stations without a storage
+#' profile (or without a valid same-row value): NEE from `18_nee_residual.csv` (`nee_noprof`, lighter tone).
+#'
+#' @param nr `18_nee_residual.csv`; @param same `18_nee_fc_same.csv` or `NULL`; @param source PBLH source.
+#' @param sites Stations kept.
+#' @return Tibble: `site_id`, `fl` (`nee`, `fc`, `nee_noprof`), `diff`, `lo90`, `hi90` [µmol m-2 s-1], `kind`
+#'   (`same_rows` or `own_rows`).
+paper_flux_residual_rows <- function(nr, same = NULL, source = "era5_blh_center", sites = NULL) {
+  r <- nr[nr$source == source & nr$measure == "abs" & nr$stratum == "all" & is.finite(nr$diff), ]
+  if (!is.null(same)) {
+    s <- same[same$source == source & same$stratum == "all" & same$flux %in% c("NEE", "FC") &
+                same$site_id != "network" & is.finite(same$diff), ]
+    prof <- dplyr::tibble(site_id = s$site_id, fl = tolower(s$flux), diff = s$diff, lo90 = s$lo90, hi90 = s$hi90,
+                          kind = "same_rows")
+    # a profile station whose same-row cells are all invalid (FI-Hyy) shows its NEE in the lighter tone
+    prof_ids <- intersect(prof$site_id[prof$fl == "nee"], prof$site_id[prof$fl == "fc"])
+    prof <- prof[prof$site_id %in% prof_ids, ]
+  } else {
+    prof_ids <- unique(r$site_id[r$flux == "FC"])
+    s <- r[r$site_id %in% prof_ids & r$flux %in% c("NEE", "FC"), ]
+    prof <- dplyr::tibble(site_id = s$site_id, fl = tolower(s$flux), diff = s$diff, lo90 = s$lo90, hi90 = s$hi90,
+                          kind = "own_rows")
+  }
+  o <- r[r$flux == "NEE" & !r$site_id %in% prof_ids, ]
+  out <- dplyr::bind_rows(prof, dplyr::tibble(site_id = o$site_id, fl = "nee_noprof", diff = o$diff, lo90 = o$lo90,
+                                              hi90 = o$hi90, kind = "own_rows"))
+  if (!is.null(sites)) out <- out[out$site_id %in% sites, ]
+  out
+}
+
+#' F9 station orders: the order of panel a for every station panel (spec 20 amendment 1)
+#'
+#' Panel a: share of the night half-hours with zm / PBLH > 0.1 (removed plus accepted by the u* filter), highest on
+#' top; panels b and d keep that order and leave out the stations without a value.
+#'
+#' @param a Rows of `18_ustar_cross.csv` (one source, `filter_def` threshold); @param b [paper_storage_share_rows()];
+#' @param d [paper_flux_residual_rows()].
+#' @return List of station codes (first = top): `a`, `b`, `d`.
+paper_f9_orders <- function(a, b, d) {
+  share <- (a$n_filt_above + a$n_pass_above) / a$n
+  oa <- paper_value_order(a$site_id, share)
+  list(a = oa, b = oa[oa %in% b$site_id], d = oa[oa %in% d$site_id])
+}
+
 #' F9: PBLH and EC flux quality at night (ERA5 PBLH)
 #'
-#' (a) share of the night half-hours with zm / PBLH > 0.1, split into removed by the u* filter and accepted, stations
-#' ordered by zm; (b) storage share of the night NEE within vs above the surface layer (profile stations); (c) night
+#' (a) share of the night half-hours with zm / PBLH > 0.1, split into removed by the u* filter and accepted, highest on
+#' top; (b) storage share of the night NEE within vs above the surface layer (profile stations, order of a); (c) night
 #' CO2 storage accumulation against the night median ERA5 PBLH: pooled binned median of the profile stations and the
-#' highlighted stations; (d) NEE - RECO_NT and FC - RECO_NT, above minus within the surface layer, 90 % interval.
+#' highlighted stations; (d) NEE - RECO_NT and FC - RECO_NT, above minus within the surface layer, 90 % interval, on
+#' the profile stations, and NEE at the other stations in a lighter tone (order of a). Not square: panels a, b, d are
+#' station axes of up to 39 rows.
 #'
-#' @param uc `18_ustar_cross.csv`; @param st `18_storage_h.csv`; @param nights `18_storage_nights.csv`;
-#' @param nr `18_nee_residual.csv`; @param vars `18_variables.csv`; @param meta Station metadata.
+#' @param uc `18_ustar_cross.csv`; @param b [paper_storage_share_rows()]; @param nights `18_storage_nights.csv`;
+#' @param d [paper_flux_residual_rows()]; @param meta Station metadata.
 #' @param highlight Stations drawn in (c); @param flag Stations marked "‡" (open check) [character].
 #' @param source PBLH source [character]; @param min_n Smallest nights of a bin in (c) [-].
 #' @return patchwork.
-plot_paper_flux_quality <- function(uc, st, nights, nr, vars, meta, highlight = c("CH-Dav", "IT-Ren", "CZ-BK1"),
+plot_paper_flux_quality <- function(uc, b, nights, d, meta, highlight = c("CH-Dav", "IT-Ren", "CZ-BK1"),
                                     flag = "FR-Hes", source = "era5_blh_center", min_n = 10) {
   sfx <- stats::setNames(rep(" ‡", length(flag)), flag)
-  zm <- stats::setNames(vars$zm_median_m, vars$site_id)
   ref <- style_of("paper_ref", "colour", "element")
-  # (a)
   a <- uc[uc$site_id %in% meta$site_id & uc$source == source & uc$filter_def == "threshold", ]
-  ord_a <- a$site_id[order(-zm[a$site_id])]
+  b <- b[b$site_id %in% meta$site_id, ]
+  d <- d[d$site_id %in% meta$site_id, ]
+  ord <- paper_f9_orders(a, b, d)
+  # (a)
   la <- dplyr::bind_rows(dplyr::tibble(site_id = a$site_id, cat = "ustar_removed", share = a$n_filt_above / a$n),
                          dplyr::tibble(site_id = a$site_id, cat = "ustar_accepted", share = a$n_pass_above / a$n))
-  la$y <- paper_y(la$site_id, ord_a)
+  la$y <- paper_y(la$site_id, ord$a)
   cu <- style_ids("paper_ustar")
   la$cat <- factor(la$cat, levels = rev(cu))
   pa <- ggplot2::ggplot(la, ggplot2::aes(100 * share, y, fill = cat)) +
     ggplot2::geom_col(width = 0.75, orientation = "y") +
-    paper_station_scale(ord_a, paper_axis_labels(ord_a, meta, sfx)) +
+    paper_station_scale(ord$a, paper_axis_labels(ord$a, meta, sfx)) +
     ggplot2::scale_fill_manual(values = style_of(cu, "colour", "paper_ustar"), breaks = cu,
                                labels = style_of(cu, "label", "paper_ustar"), name = NULL) +
     ggplot2::scale_x_continuous(expand = ggplot2::expansion(mult = c(0, 0.03))) +
-    ggplot2::labs(x = "Night half-hours with zm / PBLH > 0.1 [%]", y = "stations by zm (highest on top)", tag = "a") +
+    ggplot2::labs(x = "Night half-hours with zm / PBLH > 0.1 [%]", y = NULL, tag = "a") +
     ggplot2::guides(fill = ggplot2::guide_legend(nrow = 2)) +
     theme_paper(markdown_y = TRUE)
   # (b)
-  b <- st[st$part == "sc_share" & st$source == source & st$site_id %in% meta$site_id, ]
-  b$cls <- ifelse(b$stratum == "zm_h_gt_0.1", "above", "within")
-  bw <- tidyr_wide <- stats::reshape(as.data.frame(b[c("site_id", "cls", "value")]), idvar = "site_id",
-                                     timevar = "cls", direction = "wide")
-  mb <- meta[meta$site_id %in% bw$site_id, ]
-  ord_b <- paper_site_order(mb$site_id, mb$igbp, bw$value.above[match(mb$site_id, bw$site_id)], TRUE)
-  b$y <- paper_y(b$site_id, ord_b)
-  bw$y <- paper_y(bw$site_id, ord_b)
+  bw <- stats::reshape(as.data.frame(b[c("site_id", "cls", "value")]), idvar = "site_id", timevar = "cls",
+                       direction = "wide")
+  b$y <- paper_y(b$site_id, ord$b) + ifelse(b$cls == "above", 0.15, -0.15)
   b$cls <- factor(b$cls, levels = c("within", "above"))
+  xb <- if (nrow(b) && all(b$kind == "ratio_of_sums")) {
+    "Σ SC / Σ NEE at night [%] (u*-accepted rows, 90 % interval)"
+  } else {
+    "Median SC / NEE at night [%]"
+  }
   pb <- ggplot2::ggplot(b, ggplot2::aes(100 * value, y)) +
     ggplot2::geom_vline(xintercept = 0, colour = ref, linewidth = 0.3) +
-    ggplot2::geom_segment(data = bw, ggplot2::aes(x = 100 * value.within, xend = 100 * value.above, y = y, yend = y),
-                          colour = style_of("paper_stem", "colour", "element"), linewidth = 0.5, inherit.aes = FALSE,
-                          na.rm = TRUE) +
-    ggplot2::geom_point(ggplot2::aes(shape = cls), size = 1.4, stroke = 0.6, colour = paper_src(source)) +
-    paper_station_scale(ord_b, paper_axis_labels(ord_b, meta, sfx)) +
+    ggplot2::geom_errorbar(ggplot2::aes(xmin = 100 * lo, xmax = 100 * hi), width = 0, linewidth = 0.4,
+                           colour = paper_src(source), orientation = "y", na.rm = TRUE) +
+    ggplot2::geom_point(ggplot2::aes(shape = cls), size = 1.4, stroke = 0.6, colour = paper_src(source),
+                        fill = style_of("paper_sea", "colour", "element")) +
+    paper_station_scale(ord$b, paper_axis_labels(ord$b, meta, sfx)) +
     ggplot2::scale_shape_manual(values = c(within = 1, above = 16), name = NULL,
                                 labels = c(within = "within the surface layer (zm / PBLH ≤ 0.1)",
                                            above = "above the surface layer (zm / PBLH > 0.1)")) +
-    ggplot2::labs(x = "Median SC / NEE at night [%] (profile stations)", y = NULL, tag = "b") +
+    ggplot2::labs(x = xb, y = NULL, tag = "b") +
     ggplot2::guides(shape = ggplot2::guide_legend(nrow = 2)) +
     theme_paper(markdown_y = TRUE)
   # (c)
@@ -711,28 +836,31 @@ plot_paper_flux_quality <- function(uc, st, nights, nr, vars, meta, highlight = 
     ggplot2::labs(x = "Night median PBLH_ERA5 [m]", y = "Night CO2 storage accumulation [mmol m-2]", tag = "c") +
     theme_paper()
   # (d)
-  d <- nr[nr$source == source & nr$measure == "abs" & nr$stratum == "all" & is.finite(nr$diff) &
-            nr$site_id %in% meta$site_id, ]
-  dn <- d[d$flux == "NEE", ]
-  md <- meta[meta$site_id %in% d$site_id, ]
-  ord_d <- paper_site_order(md$site_id, md$igbp, dn$diff[match(md$site_id, dn$site_id)], TRUE)
-  fx <- c(NEE = "nee", FC = "fc")
-  d$fl <- factor(fx[d$flux], levels = style_ids("paper_flux"))
-  d$y <- paper_y(d$site_id, ord_d) + ifelse(d$flux == "NEE", 0.15, -0.15)
   fl <- style_ids("paper_flux")
+  off <- c(nee = 0.15, fc = -0.15, nee_noprof = 0)
+  d$y <- paper_y(d$site_id, ord$d) + unname(off[d$fl])
+  fl <- intersect(fl, unique(d$fl))
+  d$fl <- factor(d$fl, levels = fl)
+  prof <- d$fl %in% c("nee", "fc")
+  xd <- if (any(prof) && all(d$kind[prof] == "same_rows")) {
+    "Above minus within the surface layer [µmol m-2 s-1]\n(u*-accepted night half-hours, same rows, 90 % interval)"
+  } else {
+    "Above minus within the surface layer [µmol m-2 s-1]\n(u*-accepted night half-hours, 90 % interval)"
+  }
   pd <- ggplot2::ggplot(d, ggplot2::aes(diff, y, colour = fl, shape = fl)) +
     ggplot2::geom_vline(xintercept = 0, colour = ref, linewidth = 0.3) +
-    ggplot2::geom_errorbar(ggplot2::aes(xmin = lo90, xmax = hi90), width = 0, linewidth = 0.4, orientation = "y") +
+    ggplot2::geom_errorbar(ggplot2::aes(xmin = lo90, xmax = hi90), width = 0, linewidth = 0.4, orientation = "y",
+                           na.rm = TRUE) +
     ggplot2::geom_point(size = 1.3, stroke = 0.6) +
-    paper_station_scale(ord_d, paper_axis_labels(ord_d, meta, sfx)) +
-    ggplot2::scale_colour_manual(values = style_of(fl, "colour", "paper_flux"), labels = style_of(fl, "label", "paper_flux"),
-                                 name = NULL) +
-    ggplot2::scale_shape_manual(values = style_of(fl, "shape", "paper_flux"), labels = style_of(fl, "label", "paper_flux"),
-                                name = NULL) +
-    ggplot2::labs(x = "Above minus within the surface layer [µmol m-2 s-1]\n(u*-accepted night half-hours, 90 % interval)",
-                  y = NULL, tag = "d") +
+    paper_station_scale(ord$d, paper_axis_labels(ord$d, meta, sfx)) +
+    ggplot2::scale_colour_manual(values = style_of(fl, "colour", "paper_flux"), breaks = fl,
+                                 labels = style_of(fl, "label", "paper_flux"), name = NULL) +
+    ggplot2::scale_shape_manual(values = style_of(fl, "shape", "paper_flux"), breaks = fl,
+                                labels = style_of(fl, "label", "paper_flux"), name = NULL) +
+    ggplot2::labs(x = xd, y = NULL, tag = "d") +
+    ggplot2::guides(colour = ggplot2::guide_legend(nrow = 2), shape = ggplot2::guide_legend(nrow = 2)) +
     theme_paper(markdown_y = TRUE)
-  cls <- unique(c(meta$igbp[meta$site_id %in% c(ord_a, ord_b, ord_d)]))
+  cls <- unique(c(meta$igbp[meta$site_id %in% c(ord$a, ord$b, ord$d)]))
   top <- patchwork::wrap_plots(pa, pb, ncol = 2)
   bottom <- patchwork::wrap_plots(pc, pd, ncol = 2)
   with_igbp_legend(patchwork::wrap_plots(top, bottom, ncol = 1, heights = c(1.15, 1)), cls)
