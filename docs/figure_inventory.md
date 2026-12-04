@@ -262,6 +262,24 @@ binned medians, facets by site); `18_panofsky` (binned σv/u* against −h/L per
 source and the circularity note where PBLHmod is shown; `18b --label=` appends a run label (local test: "test: 4
 local sites").
 
+**Spec 18 amendment 1** (2026-12-04; 18a writes six more per-site tables; 18b `--out=DIR` writes to a new folder, the
+first-run tables stay; `18_variables` gains `n_H`, `n_fn_PA_F`, `part_A`, `part_B`, `part_C`, `part_D`, `part_D2` and
+their `sec_part_*`):
+
+| Table | Grain | Columns | Figure |
+|---|---|---|---|
+| `18_panofsky_v2` | site × variant (`main`, `all_hourly`, `meas_halfhour`) × source × row_basis | `n, n_days, a, a_lo90, a_hi90, b, b_lo90, b_hi90, b_ref, b_over_ref, b_ref_in_ci, partial_r2, pr2_lo90, pr2_hi90, null_pr2_median, null_pr2_p95, pr2_improvement, pr2_share_beaten, lr_score, null_lr_median, lr_improvement, lr_share_beaten, a_rob, b_rob, partial_r2_rob, n_perm, rank_improvement, rank_raw` | `18_panofsky_v2` (b) |
+| `18_panofsky_v2_rank` | variant × row_basis (not `own`) × source (measured pooled) | `n_sites, n_first, n_first_raw, n_beats_null, n_lr_beats_null, median_pr2_improvement, median_partial_r2, median_b, n_b_ref_in_ci` | none |
+| `18_panofsky_v2_bins` | site × source × decile of the fitted value (variant main, own rows) | `n, fitted_median, observed_median` | `18_panofsky_v2` (a) |
+| `18_storage_share` | site (and network) × source (ERA5, PBLHmod) × row_set (`ustar_passed`, `all_night`) × zm_h_class (`all`, `zm_h_le_0.1`, `zm_h_gt_0.1`) | `n_rows, n_nights, sum_sc, sum_nee, share, lo90, hi90, share_night_median, n_nights_median, night_min_mean, night_min_rows, share_median_old` | F9 b (spec 20 amendment 1) |
+| `18_nee_fc_same` | site (profile stations; and network rows by `basis`) × source × flux (`NEE`, `FC`, `NEE_minus_FC`) × stratum | `ustar_bin, ta_tercile, n_above, n_below, n_nights, diff, lo90, hi90, valid, basis` | F9 d (spec 20 amendment 1) |
+| `18_residual_origin` | site × kind (`season`, `year`, `height`) × level | `n_above, n_below, share_above, median_res_above, median_res_below` (season, year); `hc_median_m, hc_min_m, hc_max_m, zm_median_m, zm_min_m, zm_max_m` (height) | none |
+| `18_nee_residual_zmfixed` | as `18_nee_residual` (ERA5, NEE, abs) | as `18_nee_residual` plus `zm_fixed_m, hc_median_m` | none |
+
+Figure `18_panofsky_v2`: (a) binned observed σv³ against the fitted a u*³ + b w*³ at six stations (log axes, 1:1),
+sources coloured (measured pooled); (b) partial R² of the w*³ term minus its null median per station (variant main,
+own rows), filled where it beats 95 % of the null.
+
 ## Spec 20: paper figures v1 (`scripts/20_paper_figures.R`; `R/paper_figures.R`, `R/paper_figures_supp.R`)
 
 PNG only (174 mm wide, 300 dpi) in `<output_dir>/figures/paper/` (`--figures=DIR`), drawn from the frozen and

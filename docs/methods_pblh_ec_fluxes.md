@@ -72,3 +72,37 @@ Descriptive only: EddyPro total factors `H_SCF_STAT`, `LE_SCF_STAT`, `FC_SCF_STA
 files checked) against zm/h and −h/L on unstable rows, binned medians per site and over sites. The low-frequency part
 of these factors is analytic and contains no h: any relation reflects their shared dependence on wind speed, zm and L,
 not a measured loss.
+
+## Amendment 1 (2026-12-04): Panofsky in dimensional form, storage share, same-row residuals, FR-Hes
+
+Code: `R/pblh_ec_panofsky.R`, `R/pblh_ec_amend1.R`; new tables `18_panofsky_v2`, `18_panofsky_v2_rank`,
+`18_panofsky_v2_bins`, `18_storage_share`, `18_nee_fc_same`, `18_residual_origin`, `18_nee_residual_zmfixed`; figure
+`18_panofsky_v2`. The first-run tables and statistics are kept unchanged next to them.
+
+**Panofsky test, dimensional form.** The ratio form σv/u* against h/L puts u* on both axes (L ∝ u*³), so noise
+correlates the two and the smoothest h tends to score best (Hicks 1978, `Hicks1978`). With w*³ = (g/T)(H/ρcp) h
+(Panofsky et al. 1977, `Panofsky1977`, Eq. 2) and −L = u*³ T / (k g H/ρcp), h/−L = k w*³/u*³, so their Eq. 6 becomes
+σv³ = 12 u*³ + 0.5 k w*³ (0.5 k = 0.2). Per station and source σv³ = a u*³ + b w*³ is fitted by least squares without
+intercept (Huber fit as sensitivity) on the first run's rows plus H > 0 (L2 sensible heat flux; Panofsky et al. use the
+virtual heat flux) and valid TA_F and PA_F (ρ = p / R_d T, T = TA_F). Reported: a, b with 90 % day-block bootstrap
+intervals (whole local solar days), b against 0.2, and the partial R² of the w*³ term (1 − SSE / SSE of the u*³-only
+fit). The first run's ln-ratio score is kept as a second score.
+
+**Permutation null.** For each station, source, row basis and variant the fit is repeated 200 times with h shuffled
+among the fitted rows within year-month × UTC-hour blocks: the seasonal and diurnal climatology of h (and the row set)
+is kept, its half-hour link to σv is broken. A source explains σv only where its score beats its own null; the sources
+are ranked on the improvement (score minus the null median), not on the raw score. Measured MLH enters as its hourly
+mean (`main`); `all_hourly` averages every source over the clock hour; `meas_halfhour` repeats the first run's
+half-hourly measured values.
+
+**Storage share.** share = Σ SC / Σ NEE (L2 NEE with QC 0, profile SC) per station × zm/h class, on the u*-passed
+night rows (the rows of the u*-filter and residual sections) and on all night rows, with a 90 % night-block interval
+(1000 replicates). Sensitivity: median over nights of the nightly Σ SC / Σ NEE, nights with ≥ 4 rows in the class and
+|mean NEE| ≥ 1 µmol m⁻² s⁻¹. The first run's median of half-hourly ratios is kept for comparison.
+
+**Same-row residual test.** At the profile stations, NEE − RECO_NT and FC − RECO_NT on identical rows (u*-passed,
+measured, profile SC), and their difference (the storage part), with one night-block bootstrap shared by the three.
+
+**Residual origin and fixed zm.** Per station: the above- and within-surface-layer rows of the NEE residual test by
+season and year, canopy height and zm per year, and the residual test with zm from the station's median canopy
+height (FR-Hes check).

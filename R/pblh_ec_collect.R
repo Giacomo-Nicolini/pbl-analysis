@@ -2,7 +2,8 @@
 
 pec_parts <- function() {
   c("variables", "sl_share", "ustar_cross", "nee_residual", "storage_h", "storage_nights", "panofsky", "panofsky_bins",
-    "scf_h")
+    "scf_h", "panofsky_v2", "panofsky_v2_bins", "storage_share", "nee_fc_same", "residual_origin",
+    "nee_residual_zmfixed")
 }
 
 #' Bind the per-site spec-18 tables of one part
@@ -12,8 +13,9 @@ pec_parts <- function() {
 pec_bind_part <- function(dir, part) {
   f <- list.files(dir, pattern = paste0("^18_", part, "_[A-Z]{2}-[A-Za-z0-9]{3}\\.csv$"), full.names = TRUE)
   chr <- c("site_id", "bin", "stratum", "ustar_bin", "ta_tercile", "part_1", "part_2", "part_3", "part_4", "part_5",
-           "part_6", "measured_source", "measured_type", "igbp", "ustar_thr_source", "first_utc", "last_utc",
-           "labelling_date")
+           "part_6", "part_A", "part_B", "part_C", "part_D", "part_D2", "measured_source", "measured_type", "igbp",
+           "ustar_thr_source", "first_utc", "last_utc", "labelling_date", "variant", "row_set", "zm_h_class", "kind",
+           "level", "row_basis", "source", "flux")
   x <- lapply(f, function(p) {
     d <- readr::read_csv(p, comment = "#", show_col_types = FALSE, progress = FALSE, guess_max = 1e5)
     dplyr::mutate(d, dplyr::across(dplyr::any_of(chr), as.character))
@@ -191,4 +193,74 @@ plot_pec_scf <- function(scf, source = "era5_blh_center", caption = NULL, min_n 
     ggplot2::facet_grid(scf_var ~ x_var, scales = "free") +
     ggplot2::labs(x = NULL, y = "median total spectral correction factor [-]", caption = caption) +
     theme_pblh()
+}
+
+# --- Spec 18 amendment 1 --------------------------------------------------------------------------------------------
+
+#' Generic source id of the spec-18 h sources (measured ids pooled as `measured`)
+#'
+#' @param ids Source ids.
+#' @return Character: `era5_blh_center`, `pblhmod_default`, `pblhmod_clim` or `measured`.
+pec_source_generic <- function(ids) ifelse(ids %in% pec_sources(), ids, "measured")
+
+#' How often each source ranks first in the dimensional Panofsky test, and how often it beats its null
+#'
+#' @param pan2 `18_panofsky_v2` (site rows); @param beat Share of the null a score must beat [-].
+#' @return Tibble per `variant`, `row_basis` (not `own`), `source` (generic, [pec_source_generic()]): `n_sites`,
+#'   `n_first` (rank on the improvement over the null), `n_first_raw` (rank on the raw partial R^2), `n_beats_null`
+#'   (pr2_share_beaten >= `beat`), `n_lr_beats_null`, `median_pr2_improvement`, `median_partial_r2`, `median_b` [-],
+#'   `n_b_ref_in_ci`.
+pec_panofsky_v2_rank <- function(pan2, beat = 0.95) {
+  x <- pan2[pan2$row_basis != "own" & pan2$site_id != "network" & !is.na(pan2$rank_improvement), ]
+  if (!nrow(x)) return(dplyr::tibble())
+  x$source <- pec_source_generic(x$source)
+  dplyr::summarise(dplyr::group_by(x, variant, row_basis, source), n_sites = dplyr::n(),
+                   n_first = sum(rank_improvement == 1), n_first_raw = sum(rank_raw %in% 1),
+                   n_beats_null = sum(pr2_share_beaten >= beat, na.rm = TRUE),
+                   n_lr_beats_null = sum(lr_share_beaten >= beat, na.rm = TRUE),
+                   median_pr2_improvement = med_fin(pr2_improvement), median_partial_r2 = med_fin(partial_r2),
+                   median_b = med_fin(b), n_b_ref_in_ci = sum(b_ref_in_ci %in% TRUE), .groups = "drop")
+}
+
+#' Figure 18_panofsky_v2: observed against fitted sigma_v^3 at a few stations, and the improvement over the null
+#'
+#' @param bins `18_panofsky_v2_bins`; @param pan2 `18_panofsky_v2`; @param sites Stations of panel a.
+#' @param caption Caption; @param beat Share of the null beaten for a filled symbol [-].
+#' @return patchwork (a: binned medians, log axes, 1:1 line; b: partial R^2 improvement over the null median per
+#'   station, variant main, own rows, filled = beats `beat` of the null).
+plot_pec_panofsky_v2 <- function(bins, pan2, sites, caption = NULL, beat = 0.95) {
+  lv <- style_ids("paper_source")
+  lab <- stats::setNames(style_of(lv, "label", "paper_source"), lv)
+  col <- stats::setNames(style_of(lv, "colour", "paper_source"), lv)
+  b <- bins[bins$site_id %in% sites & is.finite(bins$fitted_median) & is.finite(bins$observed_median) &
+              bins$fitted_median > 0 & bins$observed_median > 0, ]
+  b$source <- factor(pec_source_generic(b$source), levels = lv)
+  b$site_id <- factor(b$site_id, levels = intersect(sites, unique(b$site_id)))
+  pa <- ggplot2::ggplot(b, ggplot2::aes(fitted_median, observed_median, colour = source)) +
+    ggplot2::geom_abline(slope = 1, intercept = 0, colour = style_of("reference_line", "colour", "element"),
+                         linetype = "dashed") +
+    ggplot2::geom_line() + ggplot2::geom_point(size = 1) +
+    ggplot2::scale_colour_manual(values = col, labels = lab, limits = lv, name = "PBLH source", drop = FALSE,
+                                 guide = "none") +
+    ggplot2::scale_x_log10(breaks = 10^(-3:2), labels = c("0.001", "0.01", "0.1", "1", "10", "100")) +
+    ggplot2::scale_y_log10(breaks = 10^(-3:2), labels = c("0.001", "0.01", "0.1", "1", "10", "100")) +
+    ggplot2::facet_wrap(~site_id, nrow = 2) +
+    ggplot2::labs(x = expression("fitted " * a * u["*"]^3 + b * w["*"]^3 ~ "[m"^3 * " s"^-3 * "]"),
+                  y = expression("observed " * sigma[v]^3 ~ "[m"^3 * " s"^-3 * "]"), tag = "a") +
+    theme_pblh() + ggplot2::theme(aspect.ratio = 1)
+  x <- pan2[pan2$variant == "main" & pan2$row_basis == "own" & pan2$site_id != "network" &
+              is.finite(pan2$pr2_improvement), ]
+  x$source <- factor(pec_source_generic(x$source), levels = lv)
+  e5 <- x[x$source == "era5_blh_center", ]
+  x$site_id <- factor(x$site_id, levels = e5$site_id[order(e5$pr2_improvement)])
+  x$beats <- factor(ifelse(x$pr2_share_beaten >= beat, "yes", "no"), levels = c("yes", "no"))
+  pb <- ggplot2::ggplot(x, ggplot2::aes(pr2_improvement, site_id, colour = source, shape = beats)) +
+    ggplot2::geom_vline(xintercept = 0, colour = style_of("reference_line", "colour", "element")) +
+    ggplot2::geom_point(position = ggplot2::position_dodge(width = 0.6), size = 1.8) +
+    ggplot2::scale_colour_manual(values = col, labels = lab, limits = lv, name = "PBLH source", drop = FALSE) +
+    ggplot2::scale_shape_manual(values = c(yes = 16, no = 1), name = paste0("beats ", round(100 * beat), " % of the null")) +
+    ggplot2::labs(x = "partial R² of the w*³ term minus its null median [-]", y = NULL, tag = "b") +
+    theme_pblh()
+  patchwork::wrap_plots(pa, pb, ncol = 2, widths = c(1.4, 1), guides = "collect") +
+    patchwork::plot_annotation(caption = caption) & ggplot2::theme(legend.position = "bottom", legend.box = "vertical")
 }

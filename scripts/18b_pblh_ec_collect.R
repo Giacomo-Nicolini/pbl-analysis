@@ -3,9 +3,14 @@
 #   Writes <output_dir>/tables/18_variables.csv, 18_sl_share.csv (site + network rows), 18_sl_share_flags.csv,
 #   18_ustar_cross.csv, 18_nee_residual.csv, 18_storage_h.csv, 18_storage_nights.csv, 18_panofsky.csv,
 #   18_panofsky_rank.csv, 18_panofsky_bins.csv, 18_scf_h.csv; figures 18_sl_share, 18_nee_residual, 18_storage_h,
-#   18_panofsky, 18s_scf_h.
+#   18_panofsky, 18s_scf_h. Spec 18 amendment 1: 18_panofsky_v2.csv, 18_panofsky_v2_rank.csv,
+#   18_panofsky_v2_bins.csv, 18_storage_share.csv, 18_nee_fc_same.csv, 18_residual_origin.csv,
+#   18_nee_residual_zmfixed.csv (site + network rows where stated); figure 18_panofsky_v2.
 #
-# Usage: Rscript scripts/18b_pblh_ec_collect.R [--from-tables=DIR] [--label=TEXT] [--panofsky-sites=A,B,...]
+# Usage: Rscript scripts/18b_pblh_ec_collect.R [--from-tables=DIR] [--out=DIR] [--label=TEXT]
+#          [--panofsky-sites=A,B,...] [--check-site=FR-Hes]
+#   --out: output folder (tables in DIR/tables, figures in DIR/figures; default <output_dir>).
+#   --check-site: station whose residual-origin and fixed-zm numbers are printed (amendment 1, D).
 #   --label: appended to every caption (e.g. "test: 4 local sites").
 #   Profile: env var R_CONFIG_ACTIVE (default | cluster).
 
@@ -16,10 +21,12 @@ opt <- function(k, def = NULL) {
   v <- sub(paste0("^--", k, "="), "", grep(paste0("^--", k, "="), args, value = TRUE))
   if (length(v)) v else def
 }
-bad <- setdiff(sub("=.*$", "", grep("^--", args, value = TRUE)), c("--from-tables", "--label", "--panofsky-sites"))
+bad <- setdiff(sub("=.*$", "", grep("^--", args, value = TRUE)),
+               c("--from-tables", "--out", "--label", "--panofsky-sites", "--check-site"))
 if (length(bad)) cli::cli_abort("Unknown argument{?s}: {.val {bad}}.")
 cfg <- get_cfg()
-out_dir <- resolve_path(cfg$output_dir, must_exist = FALSE)
+out_dir <- opt("out", resolve_path(cfg$output_dir, must_exist = FALSE))
+check_site <- opt("check-site", "FR-Hes")
 tables_dir <- file.path(out_dir, "tables")
 fig_dir <- file.path(out_dir, "figures")
 dir.create(tables_dir, recursive = TRUE, showWarnings = FALSE)
@@ -104,5 +111,65 @@ if (nrow(scf)) {
   cap6 <- fp_wrap(paste0("Descriptive. Total spectral correction factors (EddyPro *_SCF_STAT) of unstable half-hours (zm/L < -0.1), binned medians per site (grey) and the median over sites (line), against zm/h and -h/L with h = ERA5. ",
                          "The low-frequency part of these factors is analytic and contains no h: any relation reflects their shared dependence on wind speed, zm and L, not a measured loss.", tag), 130)
   save_figure(plot_pec_scf(scf, "era5_blh_center", cap6), "18s_scf_h", 17, 16, dir = fig_dir)
+}
+
+# --- Spec 18 amendment 1 ---
+pan2 <- tb$panofsky_v2
+if (nrow(pan2)) {
+  rk2 <- pec_panofsky_v2_rank(pan2)
+  write_csv_header(pan2, file.path(tables_dir, "18_panofsky_v2.csv"), hdr(hd$panofsky_v2))
+  write_csv_header(rk2, file.path(tables_dir, "18_panofsky_v2_rank.csv"),
+                   hdr(c("Spec 18 amendment 1 A: per variant x row basis x source (measured ids pooled as measured): sites ranked (n_sites), sites where the source ranks first on the improvement over its null (n_first) and on the raw partial R2 (n_first_raw), sites where the partial R2 (n_beats_null) or the ln-ratio score (n_lr_beats_null) beats >= 95 % of its null; medians over sites.",
+                         "A source explains sigma_v only where its score beats its own null; the ranking uses the improvement, not the raw score.")))
+  write_csv_header(tb$panofsky_v2_bins, file.path(tables_dir, "18_panofsky_v2_bins.csv"), hdr(hd$panofsky_v2_bins))
+  cli::cli_h2("Amendment 1 A: dimensional Panofsky test, ranks on the improvement over the null")
+  print(as.data.frame(rk2), row.names = FALSE)
+  cap7 <- fp_wrap(paste0("sigma_v^3 = a u*^3 + b w*^3 (Panofsky et al. 1977 in dimensional form; b = 0.5 k = 0.2 expected). (a) Day, 0.05 <= -zm/L <= 2, zm/PBLH < 0.1, H > 0: binned medians (deciles of the fitted value), own rows; dashed 1:1. ",
+                         "(b) Partial R2 of the w*^3 term minus the median of 200 fits with PBLH shuffled within year-month x hour blocks; filled = beats 95 % of the null. Measured MLH as its hourly mean.", tag), 130)
+  save_figure(plot_pec_panofsky_v2(tb$panofsky_v2_bins, pan2, pan_sites, cap7), "18_panofsky_v2", 24,
+              max(13, 4 + 0.3 * length(unique(pan2$site_id))), dir = fig_dir)
+}
+ss <- tb$storage_share
+if (nrow(ss)) {
+  ss <- dplyr::bind_rows(ss, pec_network_median(ss, c("source", "row_set", "zm_h_class"),
+                                                c("share", "share_night_median", "share_median_old")))
+  write_csv_header(ss, file.path(tables_dir, "18_storage_share.csv"), hdr(hd$storage_share))
+  cli::cli_h2("Amendment 1 B: storage share of night NEE (ratio of sums), ERA5, u*-passed")
+  print(as.data.frame(ss[ss$source == "era5_blh_center" & ss$row_set == "ustar_passed",
+                         c("site_id", "zm_h_class", "n_rows", "n_nights", "share", "lo90", "hi90", "share_night_median",
+                           "share_median_old")]), row.names = FALSE, digits = 3)
+}
+nf <- tb$nee_fc_same
+if (nrow(nf)) {
+  al <- nf[nf$stratum == "all", ]
+  nr_all <- tb$nee_residual[tb$nee_residual$stratum == "all" & tb$nee_residual$measure == "abs" &
+                              tb$nee_residual$flux == "NEE", ]
+  net <- dplyr::bind_rows(
+    dplyr::mutate(pec_network_median(al, c("source", "flux"), "diff"), basis = "profile_sites_same_rows"),
+    dplyr::mutate(pec_network_median(nr_all, c("source", "flux"), "diff"), basis = "all_sites_nee_rows"))
+  nf$basis <- "profile_sites_same_rows"
+  nf <- dplyr::bind_rows(nf, dplyr::mutate(net, stratum = "all", ustar_bin = "all", ta_tercile = "all"))
+  write_csv_header(nf, file.path(tables_dir, "18_nee_fc_same.csv"),
+                   hdr(c(hd$nee_fc_same, "network rows: basis profile_sites_same_rows = median over the profile stations of this table; all_sites_nee_rows = median over all stations of 18_nee_residual (NEE, abs, all), for comparison.")))
+  cli::cli_h2("Amendment 1 C: residual difference on the same rows (all cells pooled), network medians")
+  print(as.data.frame(net), row.names = FALSE, digits = 3)
+}
+if (nrow(tb$residual_origin)) {
+  write_csv_header(tb$residual_origin, file.path(tables_dir, "18_residual_origin.csv"), hdr(hd$residual_origin))
+}
+zf <- tb$nee_residual_zmfixed
+if (nrow(zf)) write_csv_header(zf, file.path(tables_dir, "18_nee_residual_zmfixed.csv"), hdr(hd$nee_residual_zmfixed))
+if (check_site %in% tb$variables$site_id) {
+  cli::cli_h2("Amendment 1 D: {check_site}")
+  ro <- tb$residual_origin[tb$residual_origin$site_id == check_site, ]
+  print(as.data.frame(ro[, intersect(c("kind", "level", "n_above", "n_below", "share_above", "median_res_above",
+                                        "median_res_below", "hc_median_m", "hc_min_m", "hc_max_m", "zm_median_m",
+                                        "zm_min_m", "zm_max_m"), names(ro))]), row.names = FALSE, digits = 3)
+  sel <- function(d) d[d$site_id == check_site & d$source == "era5_blh_center" & d$flux == "NEE" & d$measure == "abs" &
+                         d$stratum != "cell", c("stratum", "ustar_bin", "n_above", "n_below", "diff", "lo90", "hi90")]
+  cat("zm as used (time-varying hc):\n"); print(as.data.frame(sel(tb$nee_residual)), row.names = FALSE, digits = 3)
+  if (nrow(zf)) {
+    cat("zm from the median hc:\n"); print(as.data.frame(sel(zf)), row.names = FALSE, digits = 3)
+  }
 }
 cli::cli_alert_success("Spec 18 tables in {.path {tables_dir}}, figures in {.path {fig_dir}}.")
