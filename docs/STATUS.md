@@ -35,6 +35,17 @@ main-pair line (ERA5 − PBLHmod-clim reference 0.22 pp overall, 0.075 of the jo
 spec-18 amendment-1 rerun**: F9 (b) and (d) (first-run `18_sc_share` / `18_nee_residual`), FS11_4 (first-run
 Panofsky bins). Full run: `--from-tables=data/cluster_spec20/tables,data/analysis-v1/tables,data/cluster_spec17/tables,data/cluster_spec18/tables,data/cluster_spec19/tables,output/tables`.
 
+**Spec 20 amendment 2 (G's review 2026-12-04, second round; branch `spec-20-amendment-2`; main figures only): drawn
+into `output/figures/paper_a2/`.** 0 line in F2, F3, F5, F7, F8, F9 b / d (F4 not: magnitude axis); F3 p10–p90 range
+bars with a median tick (day light tint above night); F5 (c) binned medians (0.1 decade, n ≥ 20) with p10–p90 bands
+and a strip of the zm / PBLH_ERA5 distribution, CH-Dav / IT-Ren warm, BE-Bra dark grey; F7 square; F9 (b) lollipop.
+F5 (c), ERA5 − PBLHmod-clim, night rows: CH-Dav n 649, zm/PBLH_ERA5 median 0.148, p90 0.491, 63 % > 0.1, slope −47.0
+pp per unit; IT-Ren 722, 0.199, 0.571, 66 %, −29.9; BE-Bra 3564, 0.049, 0.121, 16 %, −24.2 (the curves overlap where
+the stations share x: exposure, not sensitivity). Fixed on the way: the F9 (b) interim path had broken with the §B2
+reader (the first-run `18_storage_h` also has a `statistic` column). Still interim: F9 (b, d) and FS11_4, until the
+spec-18 amendment-1 cluster tables are in `data/cluster_spec18a1/tables` (then rerun with that folder first in
+`--from-tables`).
+
 **Spec 18 amendment 1 (branch `spec-18-amendment-1`, 2026-12-04): local test done (BE-Bra, FI-Hyy, FR-Gri, CH-Dav;
 `output/spec18a1/`), cluster run pending G's go** (`docs/local/cluster_commands_spec18a1.md`; ≈ 2 CPU-hours, ≈ 3 with
 a factor 1.5; the permutation null ≈ 0.4–0.6 of them). Local results:

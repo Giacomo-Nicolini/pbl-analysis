@@ -119,7 +119,7 @@ draw("F3", {
   # spec 20 amendment 1: day and night as separate points; "*" on the exception points (separate strata)
   save("F3", plot_paper_ta_daynight(ta, meta), "F3_ta_diff", 200)
   ex <- status[status$separate, ]
-  for (i in seq_len(nrow(ex))) note("F3 exception ", ex$site_id[i], " (marked on the point): ", ex$cells_separate[i])
+  for (i in seq_len(nrow(ex))) note("F3 exception ", ex$site_id[i], " (marked at the bar end): ", ex$cells_separate[i])
 })
 
 draw("F4", {
@@ -166,12 +166,22 @@ draw("F5", {
   if (rf$pair != "era5_vs_pblhmod_clim") {
     note("F5 (c): INTERIM with ERA5 - PBLHmod (spec-19 rows); ERA5 - PBLHmod-clim needs the rows20 job.")
   }
-  for (i in seq_len(nrow(rf$fit))) {
-    note("F5 (c) ", rf$fit$site_id[i], ": R² = ", sprintf("%.2f", rf$fit$r2[i]), ", slope ",
-         sprintf("%.1f", rf$fit$slope[i]), " pp per unit zm/PBLH, n = ", rf$fit$n[i], " (", rf$pair, ").")
+  # spec 20 amendment 2: exceptions (spec-15 rule, separate day / night strata) coloured, the others dark grey
+  st5 <- paper_exception_status(ta)
+  ex5 <- intersect(rf_sites, st5$site_id[st5$separate])
+  sm <- paper_f5c_summary(rf)
+  for (i in seq_len(nrow(sm))) {
+    note("F5 (c) ", sm$site_id[i], if (sm$site_id[i] %in% ex5) " (exception)" else " (no exception)",
+         ": n = ", sm$n[i], ", zm/PBLH_ERA5 median ", sprintf("%.3f", sm$zmh_median[i]), ", p90 ",
+         sprintf("%.3f", sm$zmh_p90[i]), ", share > 0.1 ", sprintf("%.2f", sm$share_gt[i]), "; linear fit on the ",
+         "rows (text only, not drawn): slope ", sprintf("%.1f", sm$slope[i]), " pp per unit zm/PBLH_ERA5, R² ",
+         sprintf("%.2f", sm$r2[i]), " (", rf$pair, ").")
   }
-  note("F5: top panels square; the bottom panel spans both columns (not square).")
-  save("F5", plot_paper_night_drivers(t, rf, meta), "F5_night_drivers", 165)
+  b5 <- paper_f5c_bins(rf$rows)
+  note("F5 (c): bins 0.1 decade of zm/PBLH_ERA5, medians and p10-p90 where n >= 20 (", sum(b5$keep), " of ",
+       nrow(b5), " station x bin cells); strip = share of the night rows per bin (all bins).")
+  note("F5: top panels square; the bottom part spans both columns (not square).")
+  save("F5", plot_paper_night_drivers(t, rf, meta, exceptions = ex5), "F5_night_drivers", 230)
 })
 
 draw("F6", {
@@ -183,14 +193,15 @@ draw("F6", {
 })
 
 dec_long <- NULL
-draw_dec <- function(id, cases, name, h = 120) {
+draw_dec <- function(id, cases, name, h = 120, square = FALSE) {
   dec <- tab(id, "11_gamma_decision.csv")
   dl <- paper_decision_long(dec, cases)
-  save(id, plot_paper_decision(dl, meta, lollipop = TRUE), name, h)
+  save(id, plot_paper_decision(dl, meta, lollipop = TRUE, square = square), name, h)
 }
 draw("F7", {
   # spec 20 amendment 1: lollipop version only, no background bands
-  draw_dec("F7", c("era5_blh_center", "clim", "default", "gamma_med"), "F7_daytime_evaluation")
+  # spec 20 amendment 2: square panel
+  draw_dec("F7", c("era5_blh_center", "clim", "default", "gamma_med"), "F7_daytime_evaluation", square = TRUE)
 })
 
 growth <- function(fig, ids) {
@@ -211,7 +222,7 @@ draw("F8", {
     note("F8 band (notch, median ± 1.58 IQR / sqrt(n), ", gg$kind, "): ", bw$source[i], " median width ",
          round(bw$median_width_m[i]), " m over ", bw$n_bins[i], " bins (comparable window).")
   }
-  save("F8", plot_paper_growth(gg$g, ids, meta), "F8_growth_clearday", 150)
+  save("F8", plot_paper_growth(gg$g, ids, meta, zero_line = TRUE), "F8_growth_clearday", 150)
 })
 
 draw("F9", {

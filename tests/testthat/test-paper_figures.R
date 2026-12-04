@@ -197,13 +197,17 @@ test_that("F2, F3, FS4_1, FS4_2 and Table S4.1 on three stations", {
     }))
   }))
   expect_paper_rules(plot_paper_logratio(network_logratio_table(met), meta3))
-  # F3 (amendment 1): day and night as separate points, "*" on the exception point only
+  # F3 (amendment 2): range bars, "*" at the bar end of the exception cell only
   p3 <- plot_paper_ta_daynight(ta, meta3)
   expect_paper_rules(p3)
   g3 <- paper_plots(p3)[[1]]
   star <- g3$layers[[which(vapply(g3$layers, function(l) inherits(l$geom, "GeomText"), logical(1)))]]$data
   expect_equal(nrow(star), 1)
   expect_equal(c(star$site_id, as.character(star$regime), as.character(star$daynight)), c("AA-Aaa", "stable", "night"))
+  expect_equal(star$star_x, -9)                                   # |p10| beyond the threshold: the left bar end
+  geoms <- vapply(g3$layers, function(l) class(l$geom)[1], "")
+  expect_true(all(c("GeomRect", "GeomSegment") %in% geoms))
+  expect_false(any(c("GeomPoint", "GeomErrorbar") %in% geoms))
   expect_paper_rules(plot_paper_pairs_strata(ta, "p10_pp", "median_pp", "p90_pp", meta3, "TA difference [pp]",
                                              threshold = 5))
   expect_paper_rules(plot_paper_pairs_strata(ta, "p10_lnratio", "median_lnratio", "p90_lnratio", meta3,
@@ -213,6 +217,26 @@ test_that("F2, F3, FS4_1, FS4_2 and Table S4.1 on three stations", {
   expect_equal(nrow(t41), 2 * 3 * 4 * 3)
   expect_true(all(t41$n_sites == 3))
   expect_match(paste(paper_table_s41_md(t41), collapse = "\n"), "| ERA5 − PBLHmod-clim |", fixed = TRUE)
+})
+
+test_that("F3 bar geometry (amendment 2): p10-p90 rectangle, day above night, median tick, star end", {
+  d <- dplyr::tibble(scope = "site", site_id = "AA-Aaa", y = 3, daynight = c("day", "night"), n = c(200, 30),
+                     p10_pp = c(-1, -9), median_pp = c(0.5, -2), p90_pp = c(2, 6))
+  b <- paper_ta_bars(d, threshold = 5, min_n = 50)
+  expect_true(all(b$ymin < b$ymid & b$ymid < b$ymax))
+  expect_gt(min(b$ymin[b$daynight == "day"]), max(b$ymax[b$daynight == "night"]))  # day above night, no overlap
+  expect_true(all(b$tmin < b$ymin & b$tmax > b$ymax))                               # tick spans the bar
+  expect_equal(b$ex, c(FALSE, FALSE))                                               # night: n < min_n
+  b2 <- paper_ta_bars(dplyr::mutate(d, n = 200), threshold = 5, min_n = 50)
+  expect_equal(b2$ex, c(FALSE, TRUE))
+  expect_equal(b2$star_x[2], -9)                                                     # |p10| > 5: left end
+  expect_equal(b2$star_hjust[2], 1.4)
+  b3 <- paper_ta_bars(dplyr::mutate(d, n = 200, p10_pp = c(-1, -2)), threshold = 5, min_n = 50)
+  expect_equal(b3$star_x[2], 6)                                                      # only p90 beyond: right end
+  # colours: night = the main pair, day = a lighter tint
+  expect_equal(unname(style_of("night", "colour", "paper_ta_bar")), unname(pair_colours()[["era5_vs_pblhmod_clim"]]))
+  lum <- function(h) sum(grDevices::col2rgb(h))
+  expect_gt(lum(style_of("day", "colour", "paper_ta_bar")), lum(style_of("night", "colour", "paper_ta_bar")))
 })
 
 test_that("F1 map on three stations", {
@@ -279,19 +303,48 @@ test_that("F5 night drivers and the row-level fit", {
   expect_gt(min(rf$fit$r2), 0.99)
   m <- dplyr::bind_rows(meta3, dplyr::tibble(site_id = c("CH-Dav", "IT-Ren", "BE-Bra"), lat = 46, lon = 10,
                                              igbp = c("ENF", "ENF", "MF")))
-  expect_paper_rules(plot_paper_night_drivers(t, rf, m))
-  # F5 (c) (amendment 1): one panel, grey rows, one fit line per station by line type and IGBP colour, R² in the legend
-  bp <- paper_row_fit_panel(rf, m)
-  expect_equal(length(unique(ggplot2::layer_data(bp, 1)$PANEL)), 1)
-  ln <- ggplot2::layer_data(bp, 3)
+  # F5 (c) (amendment 2): binned medians (no points), strip of the distribution; exceptions warm, the other dark grey
+  nr3 <- dplyr::tibble(site_id = rep(c("CH-Dav", "IT-Ren", "BE-Bra"), each = 40),
+                       zm_h_era5 = rep(rep(c(0.02, 0.2), each = 20), 3), ta_diff_clim_pp = -1)
+  nr3$ta_diff_clim_pp <- -20 * nr3$zm_h_era5 + rep(c(0, 0.1), 60)
+  expect_paper_rules(plot_paper_night_drivers(t, paper_row_fit(nr3), m))
+  cp <- paper_f5c_parts(paper_row_fit(nr3))
+  gm <- vapply(cp$main$layers, function(l) class(l$geom)[1], "")
+  expect_false("GeomPoint" %in% gm)
+  ln <- ggplot2::layer_data(cp$main, which(gm == "GeomLine"))
   expect_equal(length(unique(ln$linetype)), 3)
-  expect_setequal(unique(toupper(ln$colour)), toupper(unname(igbp_colours(c("ENF", "MF")))))
-  expect_equal(unique(ggplot2::layer_data(bp, 2)$colour), unname(style_of("paper_rows", "colour", "element")))
-  labs <- bp$scales$get_scales("linetype")$labels
-  expect_match(labs[["BE-Bra"]], "^BE-Bra: R² = 1.00, n = 20$")
+  expect_setequal(unique(ln$colour), unname(style_of(c("exception_1", "exception_2", "no_exception"), "colour",
+                                                     "paper_f5c")))
+  labs <- cp$main$scales$get_scales("linetype")$labels
+  expect_match(labs[["BE-Bra"]], "^BE-Bra \\(no exception\\): n = 40, 50 % of the rows")
+  expect_match(labs[["CH-Dav"]], "^CH-Dav \\(exception\\)")
+  sm <- paper_f5c_summary(rf)
+  expect_equal(sm$share_gt[sm$site_id == "BE-Bra"], mean(nr$zm_h_era5[nr$site_id == "BE-Bra"] > 0.1))
   # without the clim column: the ERA5 - PBLHmod rows
   nr2 <- dplyr::transmute(nr, site_id, zm_h_era5, ta_diff_pp = ta_diff_clim_pp)
   expect_equal(paper_row_fit(nr2)$pair, "era5_vs_pblhmod")
+})
+
+test_that("F5 (c) binning (amendment 2): equal log width, medians only where n >= 20", {
+  set.seed(3)
+  rows <- dplyr::bind_rows(
+    dplyr::tibble(site_id = "AA-Aaa", x = c(rep(0.012, 25), rep(0.05, 19), rep(0.3, 40))),
+    dplyr::tibble(site_id = "BB-Bbb", x = c(rep(0.05, 30), rep(0.5, 5))))
+  rows$y <- -10 * rows$x + stats::rnorm(nrow(rows), 0, 0.01)
+  b <- paper_f5c_bins(rows, width = 0.1, min_n = 20)
+  expect_equal(sum(b$n), nrow(rows))
+  expect_equal(log10(b$x_hi) - log10(b$x_lo), rep(0.1, nrow(b)), tolerance = 1e-9)
+  expect_true(all(b$x_lo <= b$x_mid & b$x_mid < b$x_hi))
+  a <- b[b$site_id == "AA-Aaa", ]
+  expect_equal(a$n, c(25, 19, 40))
+  expect_equal(a$keep, c(TRUE, FALSE, TRUE))
+  expect_true(is.na(a$median[2]) && is.na(a$p10[2]) && is.na(a$p90[2]))
+  expect_equal(a$median[3], stats::median(rows$y[rows$site_id == "AA-Aaa" & rows$x == 0.3]))
+  expect_equal(sum(a$share), 1)
+  bb <- b[b$site_id == "BB-Bbb", ]
+  expect_equal(bb$keep, c(TRUE, FALSE))
+  # same bin edges for both stations
+  expect_equal(b$x_lo[b$site_id == "AA-Aaa" & b$n == 19], b$x_lo[b$site_id == "BB-Bbb" & b$n == 30])
 })
 
 test_that("F6 top-affected on three stations", {
@@ -350,7 +403,7 @@ test_that("F9 night flux quality on three stations", {
   ids <- meta3$site_id
   uc <- dplyr::tibble(site_id = ids, source = "era5_blh_center", filter_def = "threshold", n = 100,
                       n_filt_above = 20, n_pass_above = 10, n_filt_below = 30, n_pass_below = 40)
-  st <- dplyr::tibble(site_id = rep(ids, 2), source = "era5_blh_center", part = "sc_share",
+  st <- dplyr::tibble(site_id = rep(ids, 2), source = "era5_blh_center", part = "sc_share", statistic = "median",
                       stratum = rep(c("zm_h_le_0.1", "zm_h_gt_0.1"), each = 3), value = c(0.05, 0.1, 0.02, 0.3, 0.4, 0.2))
   nights <- dplyr::tibble(site_id = rep(ids, each = 200), h_night_era5_blh_center = rep(exp(seq(3, 7.5, length.out = 200)), 3),
                           accum = rep(seq(40000, 5000, length.out = 200), 3))
@@ -484,4 +537,60 @@ test_that("no hex colour, colour name or other theme in the paper figure files (
     expect_false(any(grepl("\"#[0-9A-Fa-f]{6}\"", x)), info = f)
     expect_false(any(grepl("theme_(bw|minimal|classic|pub)\\(", x)), info = f)
   }
+})
+
+test_that("zero rule (amendment 2): a thin solid 0 line in the main figures", {
+  zero_in <- function(g) any(vapply(g$layers, function(l) {
+    gm <- class(l$geom)[1]
+    if (!gm %in% c("GeomVline", "GeomHline")) return(FALSE)
+    v <- if (gm == "GeomVline") l$data$xintercept else l$data$yintercept
+    lt <- l$aes_params$linetype
+    isTRUE(any(v == 0)) && (is.null(lt) || identical(lt, "solid"))
+  }, logical(1)))
+  n_zero <- function(p) sum(vapply(paper_plots(p), zero_in, logical(1)))
+  ta <- syn_ta()
+  met <- dplyr::bind_rows(lapply(meta3$site_id, function(s) {
+    dplyr::tibble(site_id = s, pair = rep(c("1_pblhmod_default_vs_era5_center", "6_pblhmod_clim_vs_era5_center"),
+                                          each = 4), stratum = "all",
+                  metric = rep(c("median_log_ratio", "p25_log_ratio", "p75_log_ratio", "n_log"), 2),
+                  value = c(0.1, -0.2, 0.4, 100, 0.2, -0.1, 0.5, 100))
+  }))
+  expect_gte(n_zero(plot_paper_logratio(network_logratio_table(met), meta3)), 1)     # F2
+  expect_gte(n_zero(plot_paper_ta_daynight(ta, meta3)), 1)                          # F3
+  # F5: panels a-b and the main part of c
+  desc <- dplyr::bind_rows(
+    dplyr::tibble(site_id = meta3$site_id, variable = "zm_h_era5_p90", subset = "valid_qc_used",
+                  regime = "neutral_stable", daynight = "night", value = c(0.01, 0.1, 0.5)),
+    dplyr::tibble(site_id = meta3$site_id, variable = "ec_height_m", subset = NA, regime = NA, daynight = NA,
+                  value = c(3, 20, 40)))
+  t <- paper_night_drivers_table(ta, desc, meta3)
+  nr <- dplyr::tibble(site_id = rep(c("CH-Dav", "IT-Ren", "BE-Bra"), each = 40),
+                      zm_h_era5 = rep(rep(c(0.02, 0.2), each = 20), 3), ta_diff_clim_pp = -1)
+  m <- dplyr::bind_rows(meta3, dplyr::tibble(site_id = c("CH-Dav", "IT-Ren", "BE-Bra"), lat = 46, lon = 10,
+                                             igbp = c("ENF", "ENF", "MF")))
+  expect_gte(n_zero(plot_paper_night_drivers(t, paper_row_fit(nr), m)), 2)
+  # F7 (square), F8
+  dec <- dplyr::tibble(site_id = meta3$site_id, reference = "a", mlr_era5_blh_center = c(0.1, -0.2, 0.3),
+                       mlr_lo_era5_blh_center = -0.3, mlr_hi_era5_blh_center = 0.4, n_days_era5_blh_center = 30)
+  p7 <- plot_paper_decision(paper_decision_long(dec, "era5_blh_center"), meta3, square = TRUE)
+  expect_gte(n_zero(p7), 1)
+  expect_equal(paper_plots(p7)[[1]]$theme$aspect.ratio, 1)
+  g <- paper_growth_table(syn_growth())
+  expect_gte(n_zero(plot_paper_growth(g, meta3$site_id, meta3, zero_line = TRUE)), 1)
+  expect_equal(n_zero(plot_paper_growth(g, meta3$site_id, meta3)), 0)                  # FS6_1 unchanged
+  # F9: panels b and d
+  ids <- meta3$site_id
+  uc <- dplyr::tibble(site_id = ids, source = "era5_blh_center", filter_def = "threshold", n = 100,
+                      n_filt_above = 20, n_pass_above = 10, n_filt_below = 30, n_pass_below = 40)
+  b <- dplyr::tibble(site_id = rep(ids, 2), cls = rep(c("within", "above"), each = 3), value = 0.2, lo = 0.1,
+                     hi = 0.3, kind = "abs_share")
+  nights <- dplyr::tibble(site_id = rep(ids, each = 50), h_night_era5_blh_center = rep(exp(seq(3, 7, length.out = 50)), 3),
+                          accum = 1000)
+  d <- dplyr::tibble(site_id = ids, fl = "nee", diff = 0.1, lo90 = 0, hi90 = 0.2, kind = "same_rows")
+  p9 <- plot_paper_flux_quality(uc, b, nights, d, meta3, highlight = "AA-Aaa")
+  expect_gte(n_zero(p9), 2)
+  # F9 (b) lollipop: grey segment from 0
+  pb <- Filter(function(g) identical(g$labels$tag, "b") || identical(ggplot2::get_labs(g)$tag, "b"), paper_plots(p9))[[1]]
+  sg <- pb$layers[[which(vapply(pb$layers, function(l) inherits(l$geom, "GeomSegment"), logical(1)))]]
+  expect_equal(unname(sg$aes_params$colour), unname(style_of("paper_stem", "colour", "element")))
 })
