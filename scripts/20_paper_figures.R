@@ -250,7 +250,8 @@ draw("F9", {
   note("F9: one station order for a, b and d (share of night half-hours above the surface layer, highest on top); ",
        "stations without a value left out of b (", length(unique(b$site_id)), " stations) and d (",
        length(unique(d$site_id)), "; NEE without a storage profile in the lighter tone). Not square: station axes ",
-       "of up to 39 rows. FR-Hes marked '‡' (canopy-height check still open, docs/STATUS.md).")
+       "of up to 39 rows. FR-Hes marked '‡' (canopy height varies; the fixed-zm check of spec 18 amendment 1 D leaves ",
+       "its residual unchanged; mark kept until G decides, docs/STATUS.md).")
   save("F9", plot_paper_flux_quality(uc, b, nights, d, meta), "F9_night_flux_quality", 230)
 })
 
@@ -387,7 +388,22 @@ draw("FS11_4", {
              sprintf("%.2f", z$pr2_share_beaten[i]), ", n = ", z$n[i], ".")
       }
     }
-    save("FS11_4", plot_paper_panofsky_v2(v2, meta, fs4_sites), "FS11_4_panofsky", 90)
+    if (is.null(p2)) {
+      save("FS11_4", plot_paper_panofsky_v2(v2, meta, fs4_sites), "FS11_4_panofsky", 90)
+    } else {
+      # (b) improvement of each source over its own null, every station (as the 18b working figure)
+      z <- p2[p2$variant == "main" & p2$row_basis == "own" & is.finite(p2$pr2_improvement), ]
+      z$g <- pec_source_generic(z$source)
+      for (g in unique(z$g)) {
+        zg <- z[z$g == g, ]
+        note("FS11_4 b ", g, ": ", sum(zg$pr2_share_beaten >= 0.95, na.rm = TRUE), " of ", nrow(zg),
+             " stations beat 95 % of their null; median improvement ", sprintf("%+.3f", stats::median(zg$pr2_improvement)),
+             ".")
+      }
+      n_st <- length(unique(z$site_id))
+      save("FS11_4", plot_paper_panofsky_v2(v2, meta, fs4_sites, pan2 = p2), "FS11_4_panofsky",
+           max(150, 4.2 * n_st + 40))
+    }
   }
 })
 draw("FS11_5", {

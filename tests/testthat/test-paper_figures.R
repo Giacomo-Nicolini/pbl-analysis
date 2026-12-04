@@ -529,6 +529,21 @@ test_that("supplement figures on three stations", {
   ld <- ggplot2::layer_data(paper_plots(p2)[[1]], 3)
   expect_equal(nrow(ld), 3 * 2 * 10 - 2)                         # main only; the zero observed medians (both sources) dropped
   expect_equal(length(unique(ld$PANEL)), 3)
+  # FS11_4 (b): improvement over the own null; measured MLH pooled, filled where >= 95 % of the null is beaten
+  pan2 <- data.frame(site_id = rep(ids, each = 3), variant = "main", row_basis = "own",
+                     source = rep(c("era5_blh_center", "pblhmod_clim", "sirta_mlh_chm15k"), 3),
+                     pr2_improvement = c(0.05, 0.01, 0.02, 0.10, -0.01, NA, 0.02, 0.03, 0.04),
+                     pr2_share_beaten = c(0.99, 0.50, 0.97, 1, 0.2, NA, 0.96, 0.99, 0.3), stringsAsFactors = FALSE)
+  pan2 <- rbind(pan2, transform(pan2, row_basis = "common", pr2_improvement = 9))
+  pb2 <- plot_paper_panofsky_v2(v2, meta3, ids, pan2 = pan2)
+  expect_paper_rules(pb2)
+  pl <- Filter(function(p) identical(p$labels$tag, "b"), paper_plots(pb2))
+  expect_length(pl, 1)
+  lb <- ggplot2::layer_data(pl[[1]], 3)
+  expect_equal(nrow(lb), 8)                                         # own rows only, NA improvement dropped
+  expect_equal(sum(lb$shape == 16), 5)                              # beats 95 % of the null
+  b <- ggplot2::ggplot_build(pl[[1]])
+  expect_true("measured" %in% b$plot$scales$get_scales("colour")$get_limits())
   scf <- expand.grid(site_id = c(paste0("S", 1:6), "network"), x_var = c("zm_h", "neg_h_L"), bin = c("b1", "b2"),
                      scf_var = c("H_SCF_STAT", "LE_SCF_STAT"), stringsAsFactors = FALSE)
   scf$source <- "era5_blh_center"
